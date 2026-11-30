@@ -370,6 +370,7 @@
   .shape-attribute-inner{ fill:none; stroke:var(--attribute-ink); stroke-width:1.3; }
   .shape-attribute.derived{ stroke-dasharray:4 3; }
   .attr-hit{ fill:transparent; }
+  .comp-dot{ fill:var(--attribute-ink); pointer-events:none; }
   .shape-gen{ fill:var(--accent-fill); stroke:var(--accent-ink); stroke-width:1.6; }
   .shape-note{ fill:var(--note-fill); stroke:var(--note-ink); stroke-width:1.4; stroke-dasharray:3 2; }
   .shape-table{ fill:var(--surface); stroke:var(--entity-ink); stroke-width:1.6; }
@@ -1010,13 +1011,17 @@
     </div>
     <div class="tgroup">
       <div class="tgroup-label">Atributos</div>
+      <button class="tbtn" data-add="attribute" data-kind="simple" data-key="1" title="Atributo simples que identifica a entidade de forma única (chave) — aparece sublinhado, como na notação de Chen">
+        <svg viewBox="0 0 24 16"><ellipse class="ic-stroke" cx="12" cy="7" rx="11" ry="6"/><line class="ic-stroke" x1="4" y1="14.5" x2="20" y2="14.5"/></svg>
+        Identificador
+      </button>
       <button class="tbtn" data-add="attribute" data-kind="simple">
         <svg viewBox="0 0 24 16"><ellipse class="ic-stroke" cx="12" cy="8" rx="11" ry="7"/></svg>
         Simples
       </button>
-      <button class="tbtn" data-add="attribute" data-kind="simple" data-key="1" title="Atributo simples que identifica a entidade de forma única (chave) — aparece sublinhado, como na notação de Chen">
-        <svg viewBox="0 0 24 16"><ellipse class="ic-stroke" cx="12" cy="7" rx="11" ry="6"/><line class="ic-stroke" x1="4" y1="14.5" x2="20" y2="14.5"/></svg>
-        Identificador
+      <button class="tbtn" data-add="attribute" data-kind="composite" title="Atributo composto: formado por sub-atributos. Clique nele com a ferramenta Simples para criar seus sub-atributos">
+        <svg viewBox="0 0 24 16"><line class="ic-stroke" x1="1" y1="8" x2="7" y2="8"/><circle class="ic-stroke" cx="9" cy="8" r="1.5"/><polyline class="ic-stroke" points="10.5,8 13,8"/><polyline class="ic-stroke" points="17,2 13,2 13,14 17,14"/><line class="ic-stroke" x1="13" y1="8" x2="17" y2="8"/><line class="ic-stroke" x1="18.5" y1="2" x2="23" y2="2"/><line class="ic-stroke" x1="18.5" y1="8" x2="23" y2="8"/><line class="ic-stroke" x1="18.5" y1="14" x2="23" y2="14"/></svg>
+        Composto
       </button>
     </div>
     <div class="tgroup">
@@ -1765,8 +1770,8 @@ var ASSOC_PAD_W = 22, ASSOC_PAD_H = 16;
 var DIMS = {
   entity:       { minW:120, h:52, pad:34 },
   relationship: { minW:118, h:74, pad:50 },
-  attribute:    { minW:96,  h:42, pad:28 },
-  attributeBare:{ minW:16,  h:22, pad:10 },  // atributo simples: só o texto, sem elipse ao redor
+  attribute:    { minW:96,  h:28, pad:28 },
+  attributeBare:{ minW:16,  h:13, pad:10 },  // atributo simples: só o texto, sem elipse ao redor
   generalization: { minW:46, h:34, pad:0 }
 };
 
@@ -2021,7 +2026,7 @@ function freshState(name){
     nodes: [],
     edges: [],
     nextIds: { entity:1, relationship:1, attribute:1, generalization:1, note:1 },
-    attrAnchorV: 2
+    attrAnchorV: 2, compTextV: 1
   };
 }
 
@@ -2278,6 +2283,40 @@ function pasteClipboard(){
     showToast("Isso foi copiado no outro modo de modelagem — mude para " + (clipboard.mode === "conceptual" ? "a modelagem conceitual" : "a modelagem lógica") + " para colar.", "warn");
     return;
   }
+  // Pedido do usuário: copiou um grupo de ATRIBUTOS e há uma entidade (ou relacionamento) selecionada
+  // -> a cópia dos atributos é ligada a esse alvo (e alinhada no mesmo arranjo dele).
+  if (mode === "conceptual" && selectedNodeIds.size === 1 && clipboard.nodes.every(function(n){ return n.type === "attribute"; })){
+    var pTarget = getNode(Array.from(selectedNodeIds)[0]);
+    var inClip = {};
+    clipboard.nodes.forEach(function(n){ inClip[n.id] = true; });
+    if (pTarget && !inClip[pTarget.id] && (pTarget.type === "entity" || pTarget.type === "relationship" || (pTarget.type === "attribute" && pTarget.attrKind === "composite"))){
+      var pMap = {}, childIds = {};
+      clipboard.edges.forEach(function(e){ childIds[e.to] = true; });
+      var clones = clipboard.nodes.map(function(n){
+        var c = JSON.parse(JSON.stringify(n));
+        c.id = uid("nd"); pMap[n.id] = c.id;
+        return c;
+      });
+      state.nodes = state.nodes.concat(clones);
+      clipboard.edges.forEach(function(e){
+        var c = JSON.parse(JSON.stringify(e));
+        c.id = uid("ed"); c.from = pMap[e.from] || e.from; c.to = pMap[e.to] || e.to;
+        state.edges.push(c);
+      });
+      var tops = clipboard.nodes.filter(function(n){ return !childIds[n.id]; });
+      tops.forEach(function(n){
+        state.edges.push({ id: uid("ed"), from: pTarget.id, to: pMap[n.id], kind:"plain" });
+      });
+      if (pTarget.type === "attribute") layoutCompositeChildren(pTarget);
+      else alignEntityAttributes(pTarget, pTarget.attrAlignMode || "top");
+      clones.forEach(function(c){ if (c.attrKind === "composite") layoutCompositeChildren(c); });
+      selectedNodeIds = new Set([pTarget.id]);
+      selectedEdgeIds = new Set();
+      render();
+      showToast(tops.length === 1 ? "1 atributo colado em \"" + (pTarget.name || "") + "\"." : tops.length + " atributos colados em \"" + (pTarget.name || "") + "\".");
+      return;
+    }
+  }
   pasteOffsetCount++;
   var offset = GRID_SIZE * pasteOffsetCount;
   var idMap = {};
@@ -2325,7 +2364,112 @@ function pasteClipboard(){
 // o texto começa — em vez do centro, para que vários atributos alinhados na mesma coordenada x
 // fiquem com o texto realmente alinhado à esquerda (não apenas com os centros coincidindo).
 // Todos os outros tipos de nó continuam ancorados pelo centro, como sempre foram.
-function isBareAttr(node){ return node.type === "attribute" && node.attrKind === "simple"; }
+function isBareAttr(node){ return node.type === "attribute" && (node.attrKind === "simple" || node.attrKind === "composite"); }
+// Sub-atributo (derivado) de um composto: nunca pode ser identificador.
+function isCompositeChild(node){
+  if (!node || node.type !== "attribute") return false;
+  return state.edges.some(function(e){
+    if (e.kind !== "plain" || e.to !== node.id) return false;
+    var par = getNode(e.from);
+    return !!par && par.type === "attribute" && par.attrKind === "composite";
+  });
+}
+function cannotBeKey(node){ return node.attrKind === "derived" || node.attrKind === "composite" || isCompositeChild(node); }
+// Ao arrastar um atributo, o eixo da linha até o dono (entidade/relacionamento) acompanha onde ele
+// ficou: acima/abaixo do dono (e na largura dele) -> "v" (linha vertical); ao lado -> "h" (horizontal).
+// Sem isso o eixo ficava preso no do último alinhamento e a linha nunca ficava vertical.
+function updateAttrAxisAfterDrag(attr){
+  if (!attr || attr.type !== "attribute") return;
+  var owner = null;
+  state.edges.forEach(function(e){
+    if (owner || e.kind !== "plain") return;
+    var oid = e.from === attr.id ? e.to : (e.to === attr.id ? e.from : null);
+    var o = oid && getNode(oid);
+    if (o && o.type !== "attribute" && o.type !== "note") owner = o;
+  });
+  if (!owner) return;
+  var od = computeDims(owner), ad = computeDims(attr);
+  var leftX = isBareAttr(attr) ? attr.x : attr.x - ad.w / 2;
+  var above = Math.abs(attr.y - owner.y) > od.h / 2 + ad.h / 2;
+  var inWidth = leftX >= owner.x - od.w / 2 - 14 && leftX <= owner.x + od.w / 2;
+  attr.lineAxis = (above && inWidth) ? "v" : "h";
+}
+function isCompositeChildEdge(edge, a, b){ return edge.kind === "plain" && a.type === "attribute" && a.attrKind === "composite" && b.type === "attribute" && edge.from === a.id; }
+var COMP_SPINE_GAP = 18, COMP_ROW_GAP = 28;
+function compositeChildrenOf(comp){
+  var out = [];
+  state.edges.forEach(function(e){ if (e.kind === "plain" && e.from === comp.id){ var c = getNode(e.to); if (c && c.type === "attribute") out.push(c); } });
+  return out;
+}
+function layoutCompositeChildren(comp){
+  var kids = compositeChildrenOf(comp);
+  var d = computeDims(comp);
+  var left = comp.x + d.w + COMP_SPINE_GAP + 10;
+  var total = compositeKidsHeight(comp);
+  var cy = comp.y - total / 2;
+  kids.forEach(function(k){
+    var kd = computeDims(k);
+    var kh = k.attrKind === "composite" ? Math.max(COMP_ROW_GAP, compositeBlockHeight(k)) : COMP_ROW_GAP;
+    k.x = isBareAttr(k) ? left : left + kd.w / 2;
+    k.y = cy + kh / 2;
+    cy += kh;
+    if (k.attrKind === "composite") layoutCompositeChildren(k);
+  });
+}
+// Altura/largura ocupadas por um composto com TODOS os seus sub-atributos visíveis (usadas pelo
+// alinhamento de atributos para reservar espaço e nada ficar por cima de nada).
+function compositeKidsHeight(comp){
+  return compositeChildrenOf(comp).reduce(function(sum, k){
+    return sum + (k.attrKind === "composite" ? Math.max(COMP_ROW_GAP, compositeBlockHeight(k)) : COMP_ROW_GAP);
+  }, 0);
+}
+function compositeBlockHeight(node){
+  var h = computeDims(node).h;
+  return node.attrKind === "composite" ? Math.max(h, compositeKidsHeight(node)) : h;
+}
+function compositeBlockWidth(node){
+  var w = computeDims(node).w;
+  if (node.attrKind !== "composite") return w;
+  var kw = compositeChildrenOf(node).reduce(function(m, k){ return Math.max(m, compositeBlockWidth(k)); }, 0);
+  return kids0(node) ? w + COMP_SPINE_GAP + 10 + kw : w;
+}
+function kids0(node){ return compositeChildrenOf(node).length > 0; }
+var COMPOSITE_ADDRESS_NAMES = ["Logradouro", "Numero", "Complemento", "Bairro", "Cidade", "UF", "CEP"];
+function addCompositeChildren(comp, n, names){
+  if (names && names.length){ comp.name = "Endereco"; }
+  for (var i = 0; i < n; i++){
+    var c = addNodeAt("attribute", { attrKind:"simple", isKey:false, lineAxis:"h" }, comp.x, comp.y);
+    if (names && names[i]) c.name = names[i];
+    state.edges.push({ id: uid("ed"), from: comp.id, to: c.id, kind:"plain" });
+  }
+  layoutCompositeChildren(comp);
+}
+function askCompositeQty(cb){
+  var ov = document.createElement("div");
+  ov.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:99999;display:flex;align-items:center;justify-content:center";
+  ov.innerHTML = '<div style="background:#fff;color:#1d2433;border-radius:10px;padding:18px 20px;min-width:290px;box-shadow:0 10px 40px rgba(0,0,0,.3);font:14px sans-serif">' +
+    '<div style="font-weight:600;margin-bottom:10px">Atributo composto</div>' +
+    '<label style="display:block;margin-bottom:12px">Quantidade de atributos derivados (sub-atributos):<br>' +
+    '<input id="compQtyInput" type="number" min="1" max="20" value="3" style="margin-top:6px;width:80px;padding:5px;font-size:14px"></label>' +
+    '<label style="display:block;margin:-2px 0 12px;cursor:pointer"><input id="compAddrCheck" type="checkbox" style="margin-right:6px">Endereço <span style="color:#6b7280;font-size:12px">(Logradouro, Numero, Complemento, Bairro, Cidade, UF, CEP)</span></label>' +
+    '<div style="text-align:right"><button id="compQtyCancel" style="padding:6px 12px;margin-right:6px">Cancelar</button><button id="compQtyOk" style="padding:6px 14px;font-weight:600">OK</button></div></div>';
+  document.body.appendChild(ov);
+  var inp = ov.querySelector("#compQtyInput");
+  var chk = ov.querySelector("#compAddrCheck");
+  chk.addEventListener("change", function(){
+    if (chk.checked){ inp.value = 7; inp.disabled = true; } else { inp.disabled = false; inp.focus(); }
+  });
+  function close(v, names){ if (ov.parentNode) ov.parentNode.removeChild(ov); document.removeEventListener("keydown", onKey, true); if (v) cb(v, names); else cb(0); }
+  function ok(){
+    if (chk.checked){ close(COMPOSITE_ADDRESS_NAMES.length, COMPOSITE_ADDRESS_NAMES.slice()); return; }
+    var v = parseInt(inp.value, 10); if (!(v >= 1)) v = 1; if (v > 20) v = 20; close(v);
+  }
+  function onKey(e){ if (e.key === "Enter"){ e.preventDefault(); e.stopPropagation(); ok(); } else if (e.key === "Escape"){ e.preventDefault(); e.stopPropagation(); close(0); } }
+  document.addEventListener("keydown", onKey, true);
+  ov.querySelector("#compQtyOk").addEventListener("click", ok);
+  ov.querySelector("#compQtyCancel").addEventListener("click", function(){ close(0); });
+  setTimeout(function(){ inp.focus(); inp.select(); }, 0);
+}
 function centerX(node, dims){ return isBareAttr(node) ? node.x + dims.w/2 : node.x; }
 
 function computeDims(node){
@@ -3180,11 +3324,22 @@ function straightEdgeEndpoints(a, b, da, db){
   // sempre mirar o centro) -- ou seja, linhas paralelas entre si. Fora desse caso (ex.: atributos
   // bem espalhados de placeAttributeOnNode, onde o X comumente não cabe) o outro lado continua com o
   // cálculo padrão, sem mudança.
-  if (a.type === "attribute" && a.lineAxis === "v" && !(b.type === "attribute" && b.lineAxis) && withinTopBottomRange(b, db, pa.x)){
-    pb = edgeTopBottomPointAtX(b, db, pa.x, a.y, a);
+  // Tolerância de 14px para fora da largura do outro nó: o X é "puxado" para dentro dela, mantendo a
+  // linha praticamente vertical (um atributo arrastado para cima da entidade quase nunca coincide
+  // exatamente com a borda dela).
+  function clampIntoWidth(node, dims, x){
+    var cx = node.type === "attribute" ? centerX(node, dims) : node.x;
+    var lo = cx - dims.w / 2 + 4, hi = cx + dims.w / 2 - 4;
+    if (x < lo - 14 || x > hi + 14) return null;
+    return Math.min(hi, Math.max(lo, x));
   }
-  if (b.type === "attribute" && b.lineAxis === "v" && !(a.type === "attribute" && a.lineAxis) && withinTopBottomRange(a, da, pb.x)){
-    pa = edgeTopBottomPointAtX(a, da, pb.x, b.y, b);
+  if (a.type === "attribute" && a.lineAxis === "v" && !(b.type === "attribute" && b.lineAxis)){
+    var cxb = clampIntoWidth(b, db, pa.x);
+    if (cxb !== null){ pb = edgeTopBottomPointAtX(b, db, cxb, a.y, a); pa = { x: cxb, y: pa.y }; }
+  }
+  if (b.type === "attribute" && b.lineAxis === "v" && !(a.type === "attribute" && a.lineAxis)){
+    var cxa = clampIntoWidth(a, da, pb.x);
+    if (cxa !== null){ pa = edgeTopBottomPointAtX(a, da, cxa, b.y, b); pb = { x: cxa, y: pb.y }; }
   }
   return { pa: pa, pb: pb };
 }
@@ -3217,6 +3372,11 @@ function computeEdgeGeometry(edge, a, b, da, db){
     var p0 = { x: cx + hw, y: a.y - hh / 2 };
     var p4 = { x: cx + hw / 2, y: a.y - hh };
     return { pts: [p0, { x: p0.x + out, y: p0.y }, { x: p0.x + out, y: p4.y - out }, { x: p4.x, y: p4.y - out }, p4] };
+  }
+  if (isCompositeChildEdge(edge, a, b)){
+    var cRight = a.x + da.w, spX = cRight + COMP_SPINE_GAP;
+    var bLeft = isBareAttr(b) ? b.x : b.x - db.w / 2;
+    return { pts: [ { x: cRight + 7, y: a.y }, { x: spX, y: a.y }, { x: spX, y: b.y }, { x: bLeft - 2, y: b.y } ] };
   }
   var sibs = siblingEdgesOf(edge);
   if (sibs.length >= 2){
@@ -3539,10 +3699,11 @@ function renderNode(node, dims){
       g.appendChild(svgEl("polygon", { class:"shape-relationship-inner", points: diamondPoints(node.x, node.y, dims.w-14, dims.h-14) }));
     }
   } else if (node.type === "attribute"){
-    if (node.attrKind === "simple"){
+    if (isBareAttr(node)){
       // Atributo simples: sem elipse ao redor, só o texto — o retângulo abaixo é invisível
       // e serve apenas como área de clique/seleção do elemento.
       g.appendChild(svgEl("rect", { class:"attr-hit", x:cx-dims.w/2, y:node.y-dims.h/2, width:dims.w, height:dims.h }));
+      if (node.attrKind === "composite") g.appendChild(svgEl("circle", { class:"comp-dot", cx:node.x+dims.w+4, cy:node.y, r:3 }));
     } else {
       var cls = "shape-attribute" + (node.attrKind === "derived" ? " derived" : "");
       g.appendChild(svgEl("ellipse", { class:cls, cx:node.x, cy:node.y, rx:dims.w/2, ry:dims.h/2 }));
@@ -3630,7 +3791,7 @@ function renderNode(node, dims){
   }
 
   if (node.type !== "generalization" && node.type !== "note" && node.type !== "table"){
-    var labelCls = "node-label" + (node.isKey ? " key" : "") + (node.type === "relationship" ? " relationship-label" : node.type === "entity" ? " entity-label" : node.type === "attribute" ? " attribute-label" : "") + (isBareAttr(node) ? " left-align" : "");
+    var labelCls = "node-label" + (node.isKey && !cannotBeKey(node) ? " key" : "") + (node.type === "relationship" ? " relationship-label" : node.type === "entity" ? " entity-label" : node.type === "attribute" ? " attribute-label" : "") + (isBareAttr(node) ? " left-align" : "");
     // Atributo simples: texto começa em node.x (alinhado à esquerda). Os demais tipos
     // continuam com o texto centralizado em node.x, como sempre.
     var txt = svgEl("text", { class:labelCls, x:node.x, y:node.y+1 });
@@ -3864,6 +4025,7 @@ function attachNodeHandlers(g, node){
           gn.y = sp.y + svgDy;
           var gEl = nodeDom[id];
           if (gEl) gEl.setAttribute("transform", "translate(" + svgDx + "," + svgDy + ")");
+          if (id === node.id) updateAttrAxisAfterDrag(gn);
           updateConnectedEdgeDom(id);
         });
       }
@@ -4277,6 +4439,9 @@ function connectedAttributesOf(node){
     var otherId = e.from === node.id ? e.to : (e.to === node.id ? e.from : null);
     if (!otherId) return;
     var other = getNode(otherId);
+    // De um atributo, só desce para os SUB-atributos (aresta que parte dele); subir para o composto
+    // "pai" faria excluir/arrastar a árvore inteira ao mexer em um único sub-atributo.
+    if (node.type === "attribute" && other && other.type === "attribute" && e.from !== node.id) return;
     if (other && other.type === "attribute") result.push(other);
   });
   return result;
@@ -4303,6 +4468,8 @@ function collectAttributeDescendants(rootId){
       if (!otherId || visited[otherId]) return;
       var other = getNode(otherId);
       if (!other || other.type !== "attribute") return;
+      var curNode = getNode(curId);
+      if (curNode && curNode.type === "attribute" && e.from !== curId) return; // só desce para sub-atributos
       visited[otherId] = true;
       result.push(other);
       frontier.push(otherId);
@@ -4666,6 +4833,7 @@ function layoutWholeModel(vertical){
 // estavam na horizontal continuam na horizontal (mesma altura), as que estavam na vertical continuam
 // na vertical (mesma coluna) -- e com a distância mínima (uniforme em cada direção) entre as formas, para
 // as cardinalidades continuarem visíveis. Sem seleção, vale para todos os objetos do modelo.
+var LAYOUT_L_GAP_H = 52, LAYOUT_L_GAP_V = 40;   // Ctrl+L: distância mínima entre formas ligadas (horizontal cabe a pílula de cardinalidade)
 function layoutKeepingDirections(){
   var selected = Array.from(selectedNodeIds).map(getNode).filter(Boolean);
   var S = (selected.length ? selected : state.nodes).filter(function(n){
@@ -4720,7 +4888,7 @@ function layoutKeepingDirections(){
   var vSign = function(a, b){ var gsn = genSign(a, b); return gsn !== null ? gsn : (orig[b].y >= orig[a].y ? 1 : -1); };
   // distância uniforme por direção: a maior folga exigida pelos atributos de cada par vale para todos
   // Base menor que a do Ctrl+AH/AV (CHAIN_GAP): só o necessário para a pílula de cardinalidade caber.
-  var BASE = { h: CHAIN_GAP, v: CHAIN_GAP }; // mesma distância do Ctrl+AH/AV
+  var BASE = { h: LAYOUT_L_GAP_H, v: LAYOUT_L_GAP_V }; // Ctrl+L: mais compacto que o Ctrl+AH/AV (pedido: "mais próximos")
   var D = { h: BASE.h, v: BASE.v };
   links.forEach(function(e){
     var a = e.from, b = e.to, horiz = isH(a, b);
@@ -4732,12 +4900,12 @@ function layoutKeepingDirections(){
     var need = (horiz ? BASE.h : BASE.v) + Math.max(0, ea.after - halfA) + Math.max(0, eb.before - halfB);
     // Ligação de chave estrangeira tem uma pílula de cardinalidade em CADA ponta (a 25% e a 75% da linha):
     // na horizontal o vão precisa ser largo o bastante para as duas pílulas não se tocarem.
-    if (e.kind === "fk") need = Math.max(need, horiz ? 100 : 90);
+    if (e.kind === "fk") need = Math.max(need, horiz ? 76 : 64);
     if (horiz) D.h = Math.max(D.h, need); else D.v = Math.max(D.v, need);
   });
   var placed = {}, count = 0;
   var treeParent = {}, treeKids = {}, parentHoriz = {}, placeOrder = {}, orderN = 0;
-  var GAP_SIB = 40; // vão entre irmãos que saem do mesmo objeto na mesma direção (ex.: subclasses sob o triângulo)
+  var GAP_SIB = 24; // vão entre irmãos que saem do mesmo objeto na mesma direção (ex.: subclasses sob o triângulo)
   // Subclasses nunca são a âncora do grupo nem pai do triângulo: o triângulo nasce da superclasse, e as subclasses
   // saem dele (assim ficam irmãs, lado a lado).
   var isSubclass = {};
@@ -5088,7 +5256,17 @@ function realignAttributesAfterRename(n){
   if (!n.attrAlignMode || !connectedAttributesOf(n).length) return;
   alignEntityAttributes(n, n.attrAlignMode);
 }
-function placeAttributeOnNode(target, kind, stickyAdd, keepTargetSelected, isKey){
+function placeAttributeOnNode(target, kind, stickyAdd, keepTargetSelected, isKey, qty, names){
+  if (kind === "composite" && qty === undefined){
+    if (bulkAddQuiet){ qty = 3; }
+    else {
+      askCompositeQty(function(n, nm){
+        if (!n){ if (stickyAdd) pendingAdd = stickyAdd; render(); return; }
+        placeAttributeOnNode(target, kind, stickyAdd, keepTargetSelected, isKey, n, nm);
+      });
+      return;
+    }
+  }
   var targetDims = computeDims(target);
   var targetCx = centerX(target, targetDims);
   var mode = target.attrAlignMode || "top";
@@ -5113,9 +5291,11 @@ function placeAttributeOnNode(target, kind, stickyAdd, keepTargetSelected, isKey
   }
   // lineAxis "v": alignEntityAttributes ajusta esse valor de novo (pode virar "h" em "esquerda"/
   // "direita"), mas já começa como "v" pra ficar coerente até lá.
-  var attr = addNodeAt("attribute", { attrKind: kind, isKey: !!isKey, lineAxis: "v" }, ax, ay);
+  var attr = addNodeAt("attribute", { attrKind: kind, isKey: !!isKey && kind !== "derived" && kind !== "composite" && !(target.type === "attribute" && target.attrKind === "composite"), lineAxis: "v" }, ax, ay);
   state.edges.push({ id: uid("ed"), from: target.id, to: attr.id, kind:"plain" });
-  alignEntityAttributes(target, mode);
+  if (kind === "composite" && qty) addCompositeChildren(attr, qty, names);   // antes de alinhar: o alinhamento reserva espaço p/ todos os sub-atributos
+  if (target.type === "attribute" && target.attrKind === "composite") layoutCompositeChildren(target);
+  else alignEntityAttributes(target, mode);
   selectedNodeIds = new Set([ keepTargetSelected ? target.id : attr.id ]);
   selectedEdgeIds = new Set();
   if (stickyAdd) pendingAdd = stickyAdd;
@@ -5154,11 +5334,11 @@ function placeAttributeOnNode(target, kind, stickyAdd, keepTargetSelected, isKey
 //      (17.5, nunca mais mudou) e relacionamento 35/3 (~11.67).
 //   3) "Diminua pela metade o tamanho dos conectores entre os relacionamentos e atributos"
 //      (pedido repetido duas vezes seguidas): relacionamento 35/3 -> 35/6 (~5.83) -> 35/12 (~2.92).
-var ATTR_ALIGN_GAP_ENTITY = 35 / 2;         // entidade -> atributo: 17.5
+var ATTR_ALIGN_GAP_ENTITY = 35 / 3;         // entidade -> atributo: ~11.7 (era 17.5; "gostaria que os atributos ficassem mais próximos")
 var ATTR_ALIGN_GAP_RELATIONSHIP = 35 / 12;  // relacionamento -> atributo: ~2.92
 function attrAlignGapFor(node){ return node.type === "relationship" ? ATTR_ALIGN_GAP_RELATIONSHIP : ATTR_ALIGN_GAP_ENTITY; }
 var ATTR_ALIGN_ROW_GAP = 4;   // espaço entre atributos empilhados, em qualquer um dos quatro modos
-var ATTR_ALIGN_BORDER_GAP = 10; // espaço entre os pontos vizinhos da borda, em "top"/"bottom", quando cabem soltos (ver borderXs)
+var ATTR_ALIGN_BORDER_GAP = 5; // espaço entre os pontos vizinhos da borda, em "top"/"bottom", quando cabem soltos (ver borderXs)
 var ATTR_ALIGN_BORDER_MARGIN = 14; // margem entre o ponto mais externo e a quina da entidade, só quando o grupo não cabe solto e precisa espalhar pela largura dela
 function alignEntityAttributes(entity, mode){
   var attrs = connectedAttributesOf(entity);
@@ -5207,7 +5387,7 @@ function alignEntityAttributes(entity, mode){
   // coluna precisa "crescer para trás" pra não esbarrar na entidade ("left", e "top"/"bottom" pra
   // saber quanto a coluna centralizada pode crescer); "right" não precisa, pois os atributos só
   // crescem PARA LONGE da entidade.
-  var maxW = dimsList.reduce(function(m, d){ return Math.max(m, d.w); }, 0);
+  var maxW = attrs.reduce(function(m, a){ return Math.max(m, compositeBlockWidth(a)); }, 0);
   var leftEdgeX, borderXs;
   if (mode === "right") leftEdgeX = entity.x + entityDims.w / 2 + attrGap;
   else if (mode === "left") leftEdgeX = entity.x - entityDims.w / 2 - attrGap - maxW;
@@ -5253,7 +5433,8 @@ function alignEntityAttributes(entity, mode){
   // preenche a folga entre eles), em vez de um espaçamento fixo -- assim atributos simples (mais
   // baixos, sem elipse) ficam bem próximos entre si, e um atributo maior (composto/multivalorado/
   // derivado) no meio da pilha não fica espremido nem invade o vizinho.
-  var totalH = dimsList.reduce(function(sum, d){ return sum + d.h; }, 0) + ATTR_ALIGN_ROW_GAP * (attrs.length - 1);
+  var hEffList = attrs.map(function(a, k){ return compositeBlockHeight(a); });
+  var totalH = hEffList.reduce(function(sum, h){ return sum + h; }, 0) + ATTR_ALIGN_ROW_GAP * (attrs.length - 1);
   var y;
   if (mode === "left" || mode === "right") y = entity.y - totalH / 2; // coluna centralizada na altura da entidade
   else if (mode === "top") y = entity.y - entityDims.h / 2 - attrGap - totalH; // termina logo acima da entidade
@@ -5282,12 +5463,14 @@ function alignEntityAttributes(entity, mode){
     var borderIdx = mode === "bottom" ? (attrs.length - 1 - i) : i;
     var x = (mode === "top" || mode === "bottom") ? borderXs[borderIdx] : leftEdgeX;
     a.x = isBareAttr(a) ? x : x + d.w / 2;
-    a.y = y + d.h / 2;
-    y += d.h + ATTR_ALIGN_ROW_GAP;
+    var hEff = hEffList[srcIdx];
+    a.y = y + hEff / 2;
+    y += hEff + ATTR_ALIGN_ROW_GAP;
     // "left"/"right": coluna ao lado da entidade -> linha horizontal, na mesma altura do nome.
     // "top"/"bottom": coluna acima/abaixo -> linha vertical, saindo do canto esquerdo do atributo
     // (mesma borda usada pro alinhamento) -- ver attrVerticalLeftPoint em renderEdge.
     a.lineAxis = (mode === "left" || mode === "right") ? "h" : "v";
+    if (a.attrKind === "composite") layoutCompositeChildren(a);
   });
   return true;
 }
@@ -5693,7 +5876,7 @@ stageEl.addEventListener("pointerdown", function(e){
         var opts = {};
         if (pendingAdd.type === "entity") opts.weak = !!pendingAdd.weak;
         if (pendingAdd.type === "relationship"){ opts.identifying = !!pendingAdd.identifying; if (pendingAdd.associative) opts.associative = true; }
-        if (pendingAdd.type === "attribute"){ opts.attrKind = pendingAdd.kind || "simple"; opts.isKey = !!pendingAdd.key; }
+        if (pendingAdd.type === "attribute"){ opts.attrKind = pendingAdd.kind || "simple"; opts.isKey = !!pendingAdd.key && opts.attrKind !== "derived"; }
         if (pendingAdd.type === "note") opts.runs = [[{ text:"Escreva sua anotação aqui...", bold:false, italic:false, underline:false, fontSize:12 }]];
         if (pendingAdd.type === "table") opts.columns = [{ name:"id", dataType:"INT", pk:true, fk:false, fkTable:null, fkColumn:null }];
         var n = addNodeAt(pendingAdd.type, opts, pt.x, pt.y);
@@ -5703,6 +5886,9 @@ stageEl.addEventListener("pointerdown", function(e){
         selectedNodeIds = new Set([n.id]);
         selectedEdgeIds = new Set();
         render();
+        if (n.type === "attribute" && n.attrKind === "composite"){
+          askCompositeQty(function(q, nm){ if (q){ addCompositeChildren(n, q, nm); render(); } });
+        }
       } else if (connectMode){
         connectFrom = null;
         render();
@@ -5782,7 +5968,7 @@ document.querySelectorAll(".tbtn[data-add]").forEach(function(btn){
     }
     if (type === "attribute" && selectedNodeIds.size === 1){
       var selNode = getNode(Array.from(selectedNodeIds)[0]);
-      if (selNode && (selNode.type === "entity" || selNode.type === "relationship")){
+      if (selNode && (selNode.type === "entity" || selNode.type === "relationship" || (selNode.type === "attribute" && selNode.attrKind === "composite"))){
         placeAttributeOnNode(selNode, kind, null, true, isKeyBtn);
         return;
       }
@@ -6885,7 +7071,8 @@ function updatePanel(){
     } else if (n.type === "relationship"){
       html += attributeAlignHintHtml(n.type);
     } else if (n.type === "attribute"){
-      html += '<label class="checkline"><input type="checkbox" id="pf-key" ' + (n.isKey ? "checked" : "") + '> É atributo-chave (sublinhado)</label>';
+      if (cannotBeKey(n)){ n.isKey = false; html += '<div class="hint">Atributo composto e seus sub-atributos (derivados) não podem ser identificadores.</div>'; }
+      else html += '<label class="checkline"><input type="checkbox" id="pf-key" ' + (n.isKey ? "checked" : "") + '> É atributo-chave (sublinhado)</label>';
     } else if (n.type === "generalization"){
       html += '<div class="field"><label for="pf-coverage">Cobertura</label><select id="pf-coverage">' +
         '<option value="partial"' + (n.coverage==="partial"?" selected":"") + '>Parcial (P)</option>' +
@@ -6903,7 +7090,7 @@ function updatePanel(){
     document.getElementById("pf-name").addEventListener("input", function(e){ n.name = e.target.value; realignAttributesAfterRename(n); render(); document.getElementById("pf-name").focus(); document.getElementById("pf-name").setSelectionRange(e.target.selectionStart, e.target.selectionEnd); });
     if (n.type === "entity") document.getElementById("pf-weak").addEventListener("change", function(e){ n.weak = e.target.checked; render(); });
     if (n.type === "attribute"){
-      document.getElementById("pf-key").addEventListener("change", function(e){ n.isKey = e.target.checked; render(); });
+      var pfKeyEl = document.getElementById("pf-key"); if (pfKeyEl) pfKeyEl.addEventListener("change", function(e){ n.isKey = e.target.checked; render(); });
     }
     if (n.type === "generalization"){
       document.getElementById("pf-coverage").addEventListener("change", function(e){ n.coverage = e.target.value; render(); });
@@ -7155,6 +7342,13 @@ function normalizeLoadedState(parsed){
       if (isBareAttr(n)) n.x = n.x + computeDims(n).w/2;
     });
   }
+  if (parsed.compTextV !== 1){
+    s.nodes.forEach(function(n){
+      if (n.type === "attribute" && n.attrKind === "composite") n.x = n.x - computeDims(n).w/2;
+    });
+  }
+  s.nodes.forEach(function(n){ if (n.type === "attribute" && n.isKey && (n.attrKind === "derived" || n.attrKind === "composite" || s.edges.some(function(e){ if (e.kind !== "plain" || e.to !== n.id) return false; var q = s.nodes.filter(function(m){ return m.id === e.from; })[0]; return q && q.type === "attribute" && q.attrKind === "composite"; }))) n.isKey = false; });
+  s.compTextV = 1;
   s.attrAnchorV = 2;
   return s;
 }
@@ -7362,7 +7556,7 @@ function convertConceptualToLogical(conceptual){
       ownAttrsOf(attrNode.id).forEach(function(k){ cols = cols.concat(columnsForAttr(k)); });
       return cols;
     }
-    return [{ name: slugColumnName(attrNode.name), dataType:"VARCHAR", dataSize:"50", pk: !!attrNode.isKey, fk:false, fkTable:null, fkColumn:null }];
+    return [{ name: slugColumnName(attrNode.name), dataType:"VARCHAR", dataSize:"50", pk: !!attrNode.isKey && !cannotBeKey(attrNode), fk:false, fkTable:null, fkColumn:null }];
   }
 
   function participantsOf(relId){
