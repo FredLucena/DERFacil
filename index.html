@@ -360,6 +360,8 @@
   svg#stage.mode-place{ cursor:copy; }
   .node-g{ cursor:grab; }
   .node-g:active{ cursor:grabbing; }
+  /* Retângulo da entidade associativa: preenchimento translúcido para as ligações ficarem visíveis até o losango. */
+  .assoc-box{ fill-opacity:.3; pointer-events:all; }
   .shape-entity{ fill:var(--entity-fill); stroke:var(--entity-ink); stroke-width:1.6; }
   .shape-entity-inner{ fill:none; stroke:var(--entity-ink); stroke-width:1.4; }
   .shape-relationship{ fill:var(--relationship-fill); stroke:var(--relationship-ink); stroke-width:1.6; }
@@ -984,6 +986,13 @@
         <svg viewBox="0 0 24 16"><rect class="ic-stroke" x="1" y="1" width="22" height="14" rx="2"/></svg>
         Entidade
       </button>
+      <!-- Entidade Associativa: um relacionamento "promovido" a entidade (losango dentro de um
+           retângulo). Liga-se a entidades como um relacionamento e, no modelo lógico, vira sempre
+           uma tabela (chave primária composta pelas chaves das entidades ligadas). -->
+      <button class="tbtn" data-add="relationship" data-associative="1" title="Entidade associativa: relacionamento que também é uma entidade (losango dentro de um retângulo). Pode ter atributos e, no modelo lógico, sempre vira uma tabela.">
+        <svg viewBox="0 0 24 18"><rect class="ic-stroke" x="1" y="1" width="22" height="16" rx="2"/><polygon class="ic-stroke" points="12,3.5 19.5,9 12,14.5 4.5,9"/></svg>
+        Entidade Associativa
+      </button>
     </div>
     <div class="tgroup">
       <div class="tgroup-label">Relacionamentos</div>
@@ -1334,6 +1343,7 @@ var selectedNodeIds = new Set();
 var selectedEdgeIds = new Set();
 var connectMode = false;
 var connectFrom = null;
+var connectFromAsEntity = false; // 1º clique do "Conectar" caiu no retângulo (e não no losango) de uma entidade associativa
 // "Fixado" (Ctrl/Cmd+clique no botão Conectar, ver mais abaixo): quando true, o modo conectar
 // continua ativo depois de completar uma conexão, para fazer várias em seguida. Sem Ctrl, o botão
 // só fica pressionado durante UMA conexão -- assim que ela é concluída, desliga sozinho.
@@ -1750,6 +1760,8 @@ function removeConstraint(name){
   saveConstraintPrefs();
 }
 
+// Folga do retângulo da entidade associativa ao redor do losango.
+var ASSOC_PAD_W = 22, ASSOC_PAD_H = 16;
 var DIMS = {
   entity:       { minW:120, h:52, pad:34 },
   relationship: { minW:118, h:74, pad:50 },
@@ -2031,7 +2043,7 @@ function addNodeAt(type, opts, x, y){
   var n = Object.assign({
     id: uid("nd"),
     type: type,
-    name: labels[type] + " " + (state.nextIds[type]++),
+    name: (opts && opts.associative) ? "Associativa " + ((state.nextIds.assoc = (state.nextIds.assoc || 0) + 1)) : labels[type] + " " + (state.nextIds[type]++),
     x: x, y: y,
     weak: false, identifying: false,
     attrKind: "simple", isKey: false,
@@ -2053,7 +2065,41 @@ function getEdge(id){
   return null;
 }
 
-function connectionInfo(a, b){
+// ---------- entidade associativa: papel em cada ligação ----------
+// A entidade associativa é, ao mesmo tempo, um relacionamento (o losango) e uma entidade (o
+// retângulo). Com o "Conectar", clicar no LOSANGO a liga como relacionamento (a entidades) e clicar no
+// retângulo (fora do losango) a liga como ENTIDADE (a relacionamentos, a outras entidades via um novo
+// relacionamento, ou a generalizações). Atributos sempre ficam no retângulo.
+function pointInAssocDiamond(node, dims, pt){
+  var hw = (dims.innerW || dims.w) / 2, hh = (dims.innerH || dims.h) / 2;
+  return Math.abs(pt.x - node.x) / hw + Math.abs(pt.y - node.y) / hh <= 1;
+}
+// Papel efetivo de um nó numa ligação: "entity" | "relationship" | o próprio tipo.
+function effectiveRole(node, asEntity){
+  if (node.type === "relationship" && node.associative) return asEntity ? "entity" : "relationship";
+  return node.type;
+}
+// Entidade associativa age como ENTIDADE na ligação com "other" (para a geometria e para os rótulos)?
+function assocActsAsEntity(node, other, edge){
+  if (!(node.type === "relationship" && node.associative) || !other) return false;
+  if (other.type === "attribute" || other.type === "generalization") return true;
+  if (other.type === "entity") return false;
+  if (other.type === "relationship" && !other.associative) return true;
+  if (other.type === "relationship" && other.associative){
+    var e = edge || state.edges.filter(function(x){ return (x.from === node.id && x.to === other.id) || (x.from === other.id && x.to === node.id); })[0];
+    return !!(e && e.entityEnd === node.id);
+  }
+  return false;
+}
+// Numa ligação de participação, qual das duas pontas (a ou b) é a "entidade"? Devolve o nó.
+function participationEntityNode(edge, a, b){
+  if (a.type === "entity") return a;
+  if (b.type === "entity") return b;
+  if (assocActsAsEntity(a, b, edge)) return a;
+  if (assocActsAsEntity(b, a, edge)) return b;
+  return a;
+}
+function connectionInfo(a, b, aAsEntity, bAsEntity){
   if (a.id === b.id) return { ok:false };
   if (a.type === "note" || b.type === "note") return { ok:false, reason:"Anotações são notas livres e não se conectam a outros elementos." };
   if (a.type === "table" || b.type === "table"){
@@ -2066,9 +2112,14 @@ function connectionInfo(a, b){
     }
     return { ok:true, kind:"fk" };
   }
-  var ta = a.type, tb = b.type;
+  var ta = effectiveRole(a, aAsEntity), tb = effectiveRole(b, bAsEntity);
   var pair = [ta, tb].slice().sort().join("-");
-  if (pair === "entity-relationship") return { ok:true, kind:"participation" };
+  if (pair === "entity-relationship"){
+    var info = { ok:true, kind:"participation" };
+    // duas associativas ligadas: guarda qual delas age como entidade
+    if (a.associative && b.associative) info.entityEnd = ta === "entity" ? a.id : b.id;
+    return info;
+  }
   if (ta === "attribute" || tb === "attribute"){
     var other = ta === "attribute" ? tb : ta;
     if (other === "entity" || other === "relationship" || other === "attribute") return { ok:true, kind:"plain" };
@@ -2310,6 +2361,8 @@ function computeDims(node){
   var d = isBareAttr(node) ? DIMS.attributeBare : DIMS[node.type];
   var tw = measureTextWidth(node.name);
   var w = Math.max(d.minW, Math.ceil(tw) + d.pad);
+  // Entidade associativa: o retângulo envolve o losango (que mantém o tamanho de um relacionamento).
+  if (node.type === "relationship" && node.associative) return { w:w + ASSOC_PAD_W, h:d.h + ASSOC_PAD_H, innerW:w, innerH:d.h };
   return { w:w, h:d.h };
 }
 // Tipo completo de uma coluna: o tipo base (cadastrado em "Gerenciar tipos", com sua quantidade
@@ -2784,8 +2837,12 @@ function ellipseBoundary(cx, cy, w, h, tx, ty){
   var s = denom===0 ? 0 : 1/denom;
   return { x:cx+dx*s, y:cy+dy*s };
 }
-function boundaryPoint(node, dims, tx, ty){
+function boundaryPoint(node, dims, tx, ty, other){
+  // Entidade associativa: atributos ligam-se ao RETÂNGULO; entidades ligam-se ao losango.
+  if (node.type === "relationship" && node.associative && assocActsAsEntity(node, other)) return rectBoundary(node.x, node.y, dims.w, dims.h, tx, ty);
   if (node.type === "entity" || node.type === "generalization" || node.type === "note" || node.type === "table") return rectBoundary(node.x, node.y, dims.w, dims.h, tx, ty);
+  // Entidade associativa: a ligação vai até o LOSANGO (dentro do retângulo), mostrando que ali é um relacionamento.
+  if (node.type === "relationship" && node.associative) return diamondBoundary(node.x, node.y, dims.innerW, dims.innerH, tx, ty);
   if (node.type === "relationship") return diamondBoundary(node.x, node.y, dims.w, dims.h, tx, ty);
   if (isBareAttr(node)) return rectBoundary(centerX(node, dims), node.y, dims.w, dims.h, tx, ty);
   return ellipseBoundary(node.x, node.y, dims.w, dims.h, tx, ty);
@@ -2819,10 +2876,10 @@ function withinTopBottomRange(node, dims, x){
 // sempre respeitado à risca; só chamar depois que withinTopBottomRange confirmar que esse X cabe
 // dentro da largura do nó (ver comentário lá). "towardY" decide se é a borda de cima ou a de baixo
 // (a que encara o outro lado da aresta).
-function edgeTopBottomPointAtX(node, dims, x, towardY){
+function edgeTopBottomPointAtX(node, dims, x, towardY, other){
   var top = towardY < node.y;
-  if (node.type === "relationship"){
-    var hw = dims.w / 2, hh = dims.h / 2, dx = x - node.x;
+  if (node.type === "relationship" && !(node.associative && assocActsAsEntity(node, other))){
+    var hw = (node.associative ? dims.innerW : dims.w) / 2, hh = (node.associative ? dims.innerH : dims.h) / 2, dx = x - node.x;
     var dy = hh * (1 - Math.abs(dx) / hw);
     return { x: x, y: top ? node.y - dy : node.y + dy };
   }
@@ -3084,8 +3141,8 @@ function rebuildLogicalEdges(){
 // uma tabela para ela mesma e duas ou mais participações entre o MESMO par entidade/relacionamento,
 // como no autorrelacionamento).
 function straightEdgeEndpoints(a, b, da, db){
-  var pa = boundaryPoint(a, da, centerX(b, db), b.y);
-  var pb = boundaryPoint(b, db, centerX(a, da), a.y);
+  var pa = boundaryPoint(a, da, centerX(b, db), b.y, b);
+  var pb = boundaryPoint(b, db, centerX(a, da), a.y, a);
   // Quando uma ponta é um atributo com "lineAxis" definido -- fica assim ao incluir um atributo
   // pelo botão da barra, ou depois de "Alinhar à esquerda/direita/acima/abaixo" (ver
   // placeAttributeOnNode/alignEntityAttributes) --, a PRÓPRIA ponta do atributo é recalculada, em
@@ -3110,10 +3167,10 @@ function straightEdgeEndpoints(a, b, da, db){
   // "pegada" nos atributos, mesmo quando a única forma de tocar ambas as bordas de verdade é com um
   // pequeno ângulo do lado do outro nó.
   if (a.type === "attribute" && a.lineAxis){
-    pa = a.lineAxis === "v" ? attrVerticalLeftPoint(a, da, b.y) : boundaryPoint(a, da, b.x, a.y);
+    pa = a.lineAxis === "v" ? attrVerticalLeftPoint(a, da, b.y) : boundaryPoint(a, da, b.x, a.y, b);
   }
   if (b.type === "attribute" && b.lineAxis){
-    pb = b.lineAxis === "v" ? attrVerticalLeftPoint(b, db, a.y) : boundaryPoint(b, db, a.x, b.y);
+    pb = b.lineAxis === "v" ? attrVerticalLeftPoint(b, db, a.y) : boundaryPoint(b, db, a.x, b.y, a);
   }
   // Eixo "v" (acima/abaixo): quando o X onde o atributo toca cabe dentro da largura ATUAL do outro
   // nó (withinTopBottomRange) -- o caso de "Alinhar acima/abaixo", que já constrói esse X de
@@ -3124,10 +3181,10 @@ function straightEdgeEndpoints(a, b, da, db){
   // bem espalhados de placeAttributeOnNode, onde o X comumente não cabe) o outro lado continua com o
   // cálculo padrão, sem mudança.
   if (a.type === "attribute" && a.lineAxis === "v" && !(b.type === "attribute" && b.lineAxis) && withinTopBottomRange(b, db, pa.x)){
-    pb = edgeTopBottomPointAtX(b, db, pa.x, a.y);
+    pb = edgeTopBottomPointAtX(b, db, pa.x, a.y, a);
   }
   if (b.type === "attribute" && b.lineAxis === "v" && !(a.type === "attribute" && a.lineAxis) && withinTopBottomRange(a, da, pb.x)){
-    pa = edgeTopBottomPointAtX(a, da, pb.x, b.y);
+    pa = edgeTopBottomPointAtX(a, da, pb.x, b.y, b);
   }
   return { pa: pa, pb: pb };
 }
@@ -3164,7 +3221,7 @@ function computeEdgeGeometry(edge, a, b, da, db){
   var sibs = siblingEdgesOf(edge);
   if (sibs.length >= 2){
     var idx = sibs.indexOf(edge);
-    var ent = a.type === "entity" ? a : b, rel = ent === a ? b : a;
+    var ent = participationEntityNode(edge, a, b), rel = ent === a ? b : a;
     var de = ent === a ? da : db, dr = ent === a ? db : da;
     var ecx = centerX(ent, de), rcx = centerX(rel, dr);
     var dx = rcx - ecx, dy = rel.y - ent.y;
@@ -3303,13 +3360,13 @@ function unitAway(from, toward){
   return { x: dx / l, y: dy / l };
 }
 // Monta (ou refaz) os símbolos de pé de galinha de uma ligação.
-function fillCrowFootSymbols(group, edge, pts, a){
+function fillCrowFootSymbols(group, edge, pts, a, b){
   while (group.firstChild) group.removeChild(group.firstChild);
   if (pts.length < 2) return;
   var first = pts[0], second = pts[1], last = pts[pts.length - 1], beforeLast = pts[pts.length - 2];
   if (edge.kind === "participation"){
     // (mín,máx) da entidade: o símbolo fica junto da própria entidade.
-    if (a.type === "entity") appendCrowFootSymbol(group, first, unitAway(first, second), edge.min || "0", edge.max || "N");
+    if (participationEntityNode(edge, a, b) === a) appendCrowFootSymbol(group, first, unitAway(first, second), edge.min || "0", edge.max || "N");
     else appendCrowFootSymbol(group, last, unitAway(last, beforeLast), edge.min || "0", edge.max || "N");
   } else if (edge.kind === "fk"){
     // Cada tabela mostra a própria cardinalidade junto de si: a que tem a chave estrangeira (início da
@@ -3349,10 +3406,10 @@ function renderEdge(edge, dimsById){
   if (cardNotation === "ie" && (edge.kind === "participation" || edge.kind === "fk")){
     cfEl = svgEl("g", {});
     g.appendChild(cfEl);
-    fillCrowFootSymbols(cfEl, edge, pts, a);
+    fillCrowFootSymbols(cfEl, edge, pts, a, b);
   }
   if (edge.kind === "participation"){
-    var spots = participationLabelSpots(pts, a.type === "entity", a, b, geo);
+    var spots = participationLabelSpots(pts, participationEntityNode(edge, a, b) === a, a, b, geo);
     var px = spots.pill.x, py = spots.pill.y;
     if (cardNotation !== "ie"){
       var label = "(" + (edge.min || "0") + "," + (edge.max || "N") + ")";
@@ -3427,9 +3484,9 @@ function updateConnectedEdgeDom(nodeId){
     var ptsAttr = polylinePointsAttr(pts);
     refs.line.setAttribute("points", ptsAttr);
     refs.hit.setAttribute("points", ptsAttr);
-    if (refs.cf) fillCrowFootSymbols(refs.cf, edge, pts, a);
+    if (refs.cf) fillCrowFootSymbols(refs.cf, edge, pts, a, b);
     if (edge.kind === "participation"){
-      var spots = participationLabelSpots(pts, a.type === "entity", a, b, geo);
+      var spots = participationLabelSpots(pts, participationEntityNode(edge, a, b) === a, a, b, geo);
       if (refs.bg && refs.txt){
         var label = "(" + (edge.min || "0") + "," + (edge.max || "N") + ")";
         var tw = Math.max(30, measureTextWidth(label) + 10);
@@ -3472,6 +3529,10 @@ function renderNode(node, dims){
       var inset = 5;
       g.appendChild(svgEl("rect", { class:"shape-entity-inner", x:node.x-dims.w/2+inset, y:node.y-dims.h/2+inset, width:dims.w-inset*2, height:dims.h-inset*2, rx:3 }));
     }
+  } else if (node.type === "relationship" && node.associative){
+    // Entidade associativa: retângulo de entidade com o losango do relacionamento dentro.
+    g.appendChild(svgEl("rect", { class:"shape-entity assoc-box", x:node.x-dims.w/2, y:node.y-dims.h/2, width:dims.w, height:dims.h, rx:5 }));
+    g.appendChild(svgEl("polygon", { class:"shape-relationship", points: diamondPoints(node.x, node.y, dims.innerW, dims.innerH) }));
   } else if (node.type === "relationship"){
     g.appendChild(svgEl("polygon", { class:"shape-relationship", points: diamondPoints(node.x, node.y, dims.w, dims.h) }));
     if (node.identifying){
@@ -3813,7 +3874,7 @@ function attachNodeHandlers(g, node){
       document.removeEventListener("pointerup", finish);
       document.removeEventListener("pointercancel", finish);
       if (!moved){
-        handleNodeClick(node, ev ? ev.shiftKey : false);
+        handleNodeClick(node, ev ? ev.shiftKey : false, ev);
       } else {
         // (Antes, um arraste manual apagava o "lineAxis" do atributo, pra linha não ficar "presa"
         // numa posição qualquer -- mas como a força é sempre recalculada a partir da posição ATUAL
@@ -3884,14 +3945,21 @@ function attributeAlignHintHtml(nodeType){
     '(esquerda, direita, acima, abaixo) -- ou só Ctrl+A sozinho para passar para o próximo alinhamento da sequência.</p>';
 }
 
-function handleNodeClick(node, additive){
+function handleNodeClick(node, additive, clickEv){
   if (connectMode){
     if (node.type === "note"){
       showToast("Anotações são notas livres e não se conectam a outros elementos.", "warn");
       return;
     }
+    // Entidade associativa: clique fora do losango = ligação como ENTIDADE (ver pointInAssocDiamond).
+    var clickAsEntity = false;
+    if (node.type === "relationship" && node.associative && clickEv){
+      var cpt = screenToSvg(clickEv.clientX, clickEv.clientY);
+      clickAsEntity = !pointInAssocDiamond(node, computeDims(node), cpt);
+    }
     if (connectFrom === null){
       connectFrom = node.id;
+      connectFromAsEntity = clickAsEntity;
       render();
       return;
     }
@@ -3901,7 +3969,7 @@ function handleNodeClick(node, additive){
       return;
     }
     var a = getNode(connectFrom), b = node;
-    var info = connectionInfo(a, b);
+    var info = connectionInfo(a, b, connectFromAsEntity, clickAsEntity);
     if (!info.ok){
       showToast(info.reason || "Conexão inválida.", "warn");
       connectFrom = null;
@@ -3938,6 +4006,7 @@ function handleNodeClick(node, additive){
       return;
     }
     var edge = { id: uid("ed"), from:a.id, to:b.id, kind:info.kind, min:"1", max:"N", role:"" };
+    if (info.entityEnd) edge.entityEnd = info.entityEnd;
     state.edges.push(edge);
     connectFrom = null;
     if (!connectSticky) connectMode = false;
@@ -5623,14 +5692,14 @@ stageEl.addEventListener("pointerdown", function(e){
         }
         var opts = {};
         if (pendingAdd.type === "entity") opts.weak = !!pendingAdd.weak;
-        if (pendingAdd.type === "relationship") opts.identifying = !!pendingAdd.identifying;
+        if (pendingAdd.type === "relationship"){ opts.identifying = !!pendingAdd.identifying; if (pendingAdd.associative) opts.associative = true; }
         if (pendingAdd.type === "attribute"){ opts.attrKind = pendingAdd.kind || "simple"; opts.isKey = !!pendingAdd.key; }
         if (pendingAdd.type === "note") opts.runs = [[{ text:"Escreva sua anotação aqui...", bold:false, italic:false, underline:false, fontSize:12 }]];
         if (pendingAdd.type === "table") opts.columns = [{ name:"id", dataType:"INT", pk:true, fk:false, fkTable:null, fkColumn:null }];
         var n = addNodeAt(pendingAdd.type, opts, pt.x, pt.y);
         // Ferramenta "fixada" (Ctrl+clique no botão, ver mais abaixo): continua ativa depois de
         // posicionar este elemento, em vez de desligar sozinha, para incluir vários em seguida.
-        pendingAdd = pendingAdd.sticky ? { type:pendingAdd.type, weak:pendingAdd.weak, identifying:pendingAdd.identifying, kind:pendingAdd.kind, key:pendingAdd.key, sticky:true } : null;
+        pendingAdd = pendingAdd.sticky ? { type:pendingAdd.type, weak:pendingAdd.weak, identifying:pendingAdd.identifying, associative:pendingAdd.associative, kind:pendingAdd.kind, key:pendingAdd.key, sticky:true } : null;
         selectedNodeIds = new Set([n.id]);
         selectedEdgeIds = new Set();
         render();
@@ -5670,6 +5739,7 @@ document.querySelectorAll(".tbtn[data-add]").forEach(function(btn){
     var type = btn.getAttribute("data-add");
     var weak = btn.getAttribute("data-weak") === "1";
     var identifying = btn.getAttribute("data-identifying") === "1";
+    var associative = btn.getAttribute("data-associative") === "1";
     var kind = btn.getAttribute("data-kind") || "simple";
     var isKeyBtn = btn.getAttribute("data-key") === "1";
     // Atributo: se uma entidade ou relacionamento já estiver selecionado, o simples clique no
@@ -5683,7 +5753,7 @@ document.querySelectorAll(".tbtn[data-add]").forEach(function(btn){
     // mesmo alvo original.
     // Relacionamento com 2+ entidades selecionadas: liga as entidades em sequência (ver
     // linkSelectedEntitiesInChain). Sem essa seleção, o botão segue posicionando um losango solto.
-    if (type === "relationship" && !identifying){
+    if (type === "relationship" && !identifying && !associative){
       var selEntities = Array.from(selectedNodeIds).map(getNode).filter(function(n){ return n && n.type === "entity"; });
       if (selEntities.length >= 2){
         linkSelectedEntitiesInChain(selEntities);
@@ -5723,7 +5793,7 @@ document.querySelectorAll(".tbtn[data-add]").forEach(function(btn){
     // por isso também compara a flag de chave (data-key), senão clicar em um desligaria o outro.
     var isSameActive = pendingAdd && pendingAdd.type === type &&
       (type !== "entity" || weak === !!pendingAdd.weak) &&
-      (type !== "relationship" || identifying === !!pendingAdd.identifying) &&
+      (type !== "relationship" || (identifying === !!pendingAdd.identifying && associative === !!pendingAdd.associative)) &&
       (type !== "attribute" || (kind === pendingAdd.kind && isKeyBtn === !!pendingAdd.key));
     if (isSameActive){
       pendingAdd = null;
@@ -5735,7 +5805,7 @@ document.querySelectorAll(".tbtn[data-add]").forEach(function(btn){
     // -- facilita incluir vários atributos (ou outros objetos) em seguida sem reselecionar a
     // ferramenta a cada um.
     var sticky = !!(e && (e.ctrlKey || e.metaKey));
-    pendingAdd = { type: type, weak: weak, identifying: identifying, kind: kind, key: isKeyBtn, sticky: sticky };
+    pendingAdd = { type: type, weak: weak, identifying: identifying, associative: associative, kind: kind, key: isKeyBtn, sticky: sticky };
     connectMode = false; connectFrom = null; connectSticky = false;
     render();
     // Atributo tem um segundo jeito de posicionar: clicar direto numa entidade, relacionamento ou
@@ -6155,7 +6225,7 @@ function updateToolbarActive(){
   document.querySelectorAll(".tbtn[data-add]").forEach(function(btn){
     var match = pendingAdd && btn.getAttribute("data-add") === pendingAdd.type &&
       (pendingAdd.type !== "entity" || (btn.getAttribute("data-weak")==="1") === !!pendingAdd.weak) &&
-      (pendingAdd.type !== "relationship" || (btn.getAttribute("data-identifying")==="1") === !!pendingAdd.identifying) &&
+      (pendingAdd.type !== "relationship" || ((btn.getAttribute("data-identifying")==="1") === !!pendingAdd.identifying && (btn.getAttribute("data-associative")==="1") === !!pendingAdd.associative)) &&
       (pendingAdd.type !== "attribute" || (btn.getAttribute("data-kind") === pendingAdd.kind && (btn.getAttribute("data-key")==="1") === !!pendingAdd.key));
     btn.classList.toggle("active", !!match);
   });
@@ -7044,7 +7114,7 @@ function normalizeLoadedState(parsed){
   s.nodes = parsed.nodes.map(function(n){
     var base = Object.assign({
       id: n.id || uid("nd"), type:n.type, name:n.name || "", x:Number(n.x)||0, y:Number(n.y)||0,
-      weak: !!n.weak, identifying: !!n.identifying, attrKind: n.attrKind || "simple",
+      weak: !!n.weak, identifying: !!n.identifying, associative: !!n.associative, attrKind: n.attrKind || "simple",
       isKey: !!n.isKey, coverage: n.coverage || "partial", overlap: n.overlap || "disjoint",
       noteW: isFinite(Number(n.noteW)) && n.noteW ? Number(n.noteW) : null,
       noteH: isFinite(Number(n.noteH)) && n.noteH ? Number(n.noteH) : null,
@@ -7069,7 +7139,7 @@ function normalizeLoadedState(parsed){
     return base;
   });
   s.edges = parsed.edges.map(function(e){
-    return { id: e.id || uid("ed"), from:e.from, to:e.to, kind: e.kind || "plain", min: e.min || "0", max: e.max || "N", role: e.role || "" };
+    return { id: e.id || uid("ed"), from:e.from, to:e.to, kind: e.kind || "plain", min: e.min || "0", max: e.max || "N", role: e.role || "", entityEnd: e.entityEnd || undefined };
   });
   var maxByType = { entity:0, relationship:0, attribute:0, generalization:0, note:0 };
   s.nodes.forEach(function(n){
@@ -7302,7 +7372,10 @@ function convertConceptualToLogical(conceptual){
       var otherId = e.from === relId ? e.to : (e.to === relId ? e.from : null);
       if (!otherId) return;
       var other = getConceptNode(otherId);
-      if (other && other.type === "entity") res.push({ edge:e, entity:other });
+      var relNode = getConceptNode(relId);
+      // Entidade associativa: age como relacionamento só nas ligações em que NÃO está no papel de entidade.
+      if (relNode && relNode.associative && other && assocActsAsEntity(relNode, other, e)) return;
+      if (other && (other.type === "entity" || (other.associative && assocActsAsEntity(other, relNode, e)))) res.push({ edge:e, entity:other });
     });
     return res;
   }
@@ -7425,7 +7498,8 @@ function convertConceptualToLogical(conceptual){
   var usedJunctionNames = {};
   logical.nodes.forEach(function(t){ usedJunctionNames[t.name] = true; });
   var usedRelFkColumns = {};
-  relationships.filter(function(r){ return !r.identifying; }).forEach(function(r){
+  // Associativas primeiro: a tabela delas precisa existir antes de outros relacionamentos que a usem como entidade.
+  relationships.filter(function(r){ return !r.identifying; }).sort(function(x, y){ return (y.associative ? 1 : 0) - (x.associative ? 1 : 0); }).forEach(function(r){
     var parts = participantsOf(r.id);
     if (parts.length >= 3){
       // Relacionamento ternário (ou de grau maior): vira uma tabela associativa com uma FK para a
@@ -7433,13 +7507,17 @@ function convertConceptualToLogical(conceptual){
       var nTables = parts.map(function(pt){ return tableByEntityId[pt.entity.id]; });
       if (nTables.some(function(t){ return !t || !t.columns.some(function(c){ return c.pk; }); })) return;
       var nName = nTables.map(function(t){ return t.name; }).join("_");
+      if (r.associative && (r.name || "").trim()) nName = r.name.trim();
       if (usedJunctionNames[nName]){
         var nBase = nName + "_" + (r.name || "Rel"), nTry = nBase, nK = 2;
         while (usedJunctionNames[nTry]){ nTry = nBase + nK; nK++; }
         nName = nTry;
       }
       usedJunctionNames[nName] = true;
-      var inKey = parts.map(function(){ return true; });
+      // Entidade associativa com atributo determinante próprio: ele é a chave primária da tabela e as
+      // chaves das entidades relacionadas viram apenas chaves estrangeiras (fora da PK).
+      var ownKeyAssoc = !!(r.associative && ownAttrsOf(r.id).some(function(at){ return at.isKey; }));
+      var inKey = parts.map(function(){ return !ownKeyAssoc; });
       var nJunction = { id: uid("nd"), type:"table", name: nName, x:r.x, y:r.y, columns: [] };
       var usedNames = {};
       var nCols = [];
@@ -7457,7 +7535,9 @@ function convertConceptualToLogical(conceptual){
       // Chaves (PK) primeiro, depois as demais FKs, depois os atributos próprios do relacionamento.
       nJunction.columns = nCols.filter(function(c){ return c.pk; }).concat(nCols.filter(function(c){ return !c.pk; }));
       ownAttrsOf(r.id).forEach(function(at){ nJunction.columns = nJunction.columns.concat(columnsForAttr(at)); });
+      if (ownKeyAssoc) nJunction.columns = nJunction.columns.filter(function(c){ return c.pk; }).concat(nJunction.columns.filter(function(c){ return !c.pk; }));
       logical.nodes.push(nJunction);
+      if (r.associative) tableByEntityId[r.id] = nJunction;
       return;
     }
     if (parts.length !== 2) return; // só relacionamentos binários são mapeados automaticamente
@@ -7467,7 +7547,7 @@ function convertConceptualToLogical(conceptual){
     var relCols = [];
     ownAttrsOf(r.id).forEach(function(a){ relCols = relCols.concat(columnsForAttr(a)); });
     var maxA = pa.edge.max, maxB = pb.edge.max;
-    if (maxA === "N" && maxB === "N"){
+    if ((maxA === "N" && maxB === "N") || r.associative){ // associativa: sempre vira tabela
       var pkA = tableA.columns.filter(function(c){ return c.pk; });
       var pkB = tableB.columns.filter(function(c){ return c.pk; });
       if (!pkA.length || !pkB.length) return;
@@ -7478,6 +7558,8 @@ function convertConceptualToLogical(conceptual){
       // relacionamento N:N entre o mesmo par de entidades), acrescenta o nome do relacionamento
       // para diferenciar, em vez de gerar duas tabelas com o mesmo nome.
       var junctionName = tableA.name + "_" + tableB.name;
+      // Entidade associativa: a tabela leva o nome da própria entidade associativa.
+      if (r.associative && (r.name || "").trim()) junctionName = r.name.trim();
       if (usedJunctionNames[junctionName]){
         var jBase = junctionName + "_" + (r.name || "Rel"), jTry = jBase, jN = 2;
         while (usedJunctionNames[jTry]){ jTry = jBase + jN; jN++; }
@@ -7505,10 +7587,15 @@ function convertConceptualToLogical(conceptual){
         if (isSelfJunction && edge.role && edge.role.trim()) return slugColumnName(edge.role) + "_" + pk.name;
         return slugColumnName(table.name) + "_" + pk.name + (isSelfJunction && second ? "_2" : "");
       }
-      pkA.forEach(function(pk){ junction.columns.push({ name: junctionColName(tableA, pa.edge, pk, false), dataType:pk.dataType, dataSize:pk.dataSize, pk:true, fk:true, fkTable:tableA.id, fkColumn:pk.name, cardChild:cardB, cardParent:entityCardConst }); });
-      pkB.forEach(function(pk){ junction.columns.push({ name: junctionColName(tableB, pb.edge, pk, true), dataType:pk.dataType, dataSize:pk.dataSize, pk:true, fk:true, fkTable:tableB.id, fkColumn:pk.name, cardChild:cardA, cardParent:entityCardConst }); });
+      var ownKeyAssocB = !!(r.associative && ownAttrsOf(r.id).some(function(at){ return at.isKey; }));
+      pkA.forEach(function(pk){ junction.columns.push({ name: junctionColName(tableA, pa.edge, pk, false), dataType:pk.dataType, dataSize:pk.dataSize, pk:!ownKeyAssocB, fk:true, fkTable:tableA.id, fkColumn:pk.name, cardChild:cardB, cardParent:entityCardConst }); });
+      pkB.forEach(function(pk){ junction.columns.push({ name: junctionColName(tableB, pb.edge, pk, true), dataType:pk.dataType, dataSize:pk.dataSize, pk:!ownKeyAssocB, fk:true, fkTable:tableB.id, fkColumn:pk.name, cardChild:cardA, cardParent:entityCardConst }); });
       junction.columns = junction.columns.concat(relCols);
+      // Associativa com atributo determinante próprio: ele é a PK (vem primeiro); as chaves das
+      // entidades relacionadas ficam só como chaves estrangeiras.
+      if (ownKeyAssocB) junction.columns = junction.columns.filter(function(c){ return c.pk; }).concat(junction.columns.filter(function(c){ return !c.pk; }));
       logical.nodes.push(junction);
+      if (r.associative) tableByEntityId[r.id] = junction;
     } else {
       var manySide, oneSide, manySideEdge, oneSideEdge;
       if (maxA === "N" && maxB !== "N"){ manySide = tableA; oneSide = tableB; manySideEdge = pa.edge; oneSideEdge = pb.edge; }
