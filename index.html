@@ -1089,7 +1089,7 @@
         <label for="gridSizeInput">Espaçamento da grade</label>
         <div class="grid-size-row">
           <button type="button" id="gridSizeDown" title="Diminuir espaçamento">−</button>
-          <input type="number" id="gridSizeInput" min="2" max="100" step="2" value="26">
+          <input type="number" id="gridSizeInput" min="2" max="100" step="2" value="4">
           <button type="button" id="gridSizeUp" title="Aumentar espaçamento">+</button>
         </div>
       </div>
@@ -1369,10 +1369,10 @@ var undoSuppressed = false;      // true durante applySnapshotString(), para nã
 var pendingAdd = null;           // {type, weak, identifying, kind}
 var spaceHeld = false;
 var GRID_SIZE_MIN = 2, GRID_SIZE_MAX = 100;
-var GRID_SIZE = 26;              // espaçamento (em px do SVG) dos pontos do fundo e do encaixe ao arrastar
+var GRID_SIZE = 4;              // espaçamento (em px do SVG) dos pontos do fundo e do encaixe ao arrastar
 var snapToGrid = true; // sempre ligado (Alt solta o encaixe durante o arraste)
 var angle45 = false; // caixa "45º": a ligação do objeto arrastado fica em múltiplos de 45º
-var angle15 = false; // caixa "15º": idem, em múltiplos de 15º (exclusiva com a de 45º)
+var angle15 = true; // caixa "15º": idem, em múltiplos de 15º (exclusiva com a de 45º)
 function snapValue(v){ return Math.round(v / GRID_SIZE) * GRID_SIZE; }
 
 var stageEl = document.getElementById("stage");
@@ -1410,7 +1410,7 @@ function setGridSize(v, skipSave){
 // para valerem em qualquer diagrama aberto depois, inclusive num navegador sem nada salvo ainda.
 function savePrefs(){
   try {
-    localStorage.setItem(PREFS_KEY, JSON.stringify({ gridSize: GRID_SIZE, snapToGrid: snapToGrid, angle45: angle45, angle15: angle15, panelPinned: panelPinned, toolbarPinned: toolbarPinned, toolbarWidth: toolbarWidth }));
+    localStorage.setItem(PREFS_KEY, JSON.stringify({ gridSize: GRID_SIZE, snapToGrid: snapToGrid, angle45: angle45, angle15: angle15, defV2: 1, panelPinned: panelPinned, toolbarPinned: toolbarPinned, toolbarWidth: toolbarWidth }));
   } catch (err){ /* localStorage indisponível: preferências não persistem, mas o app segue funcionando */ }
 }
 function loadPrefs(){
@@ -1418,10 +1418,11 @@ function loadPrefs(){
     var raw = localStorage.getItem(PREFS_KEY);
     if (!raw) return;
     var p = JSON.parse(raw);
-    if (p && isFinite(Number(p.gridSize))) GRID_SIZE = clamp(Math.round(Number(p.gridSize)), GRID_SIZE_MIN, GRID_SIZE_MAX);
+    // Novos padrões (grade 4 e 15º): preferências salvas antes desta versão (sem "defV2") não os sobrescrevem.
+    if (p && p.defV2 === 1 && isFinite(Number(p.gridSize))) GRID_SIZE = clamp(Math.round(Number(p.gridSize)), GRID_SIZE_MIN, GRID_SIZE_MAX);
     // O encaixe na grade é permanente (ignora preferência antiga); só Alt solta temporariamente.
-    if (p && typeof p.angle45 === "boolean") angle45 = p.angle45;
-    if (p && typeof p.angle15 === "boolean") angle15 = p.angle15 && !angle45;
+    if (p && p.defV2 === 1 && typeof p.angle45 === "boolean") angle45 = p.angle45;
+    if (p && p.defV2 === 1 && typeof p.angle15 === "boolean") angle15 = p.angle15 && !angle45;
     if (p && typeof p.panelPinned === "boolean") panelPinned = p.panelPinned;
     if (p && typeof p.toolbarPinned === "boolean") toolbarPinned = p.toolbarPinned;
     // Quem ainda tinha a largura padrão antiga (190) salva passa a usar a nova; larguras ajustadas à mão ficam.
@@ -2395,7 +2396,7 @@ function updateAttrAxisAfterDrag(attr){
   attr.lineAxis = (above && inWidth) ? "v" : "h";
 }
 function isCompositeChildEdge(edge, a, b){ return edge.kind === "plain" && a.type === "attribute" && a.attrKind === "composite" && b.type === "attribute" && edge.from === a.id; }
-var COMP_SPINE_GAP = 18, COMP_ROW_GAP = 28;
+var COMP_SPINE_GAP = 18, COMP_ROW_GAP = 15;
 function compositeChildrenOf(comp){
   var out = [];
   state.edges.forEach(function(e){ if (e.kind === "plain" && e.from === comp.id){ var c = getNode(e.to); if (c && c.type === "attribute") out.push(c); } });
@@ -3877,13 +3878,20 @@ function constrainTo45(nbrs, t, stepDeg){
   for (var kd = 0; kd < 180 / stepDeg; kd++){ var rad = kd * stepDeg * Math.PI / 180; DIRS.push([Math.cos(rad), Math.sin(rad)]); }
   var lines = [];
   nbrs.forEach(function(n, ni){ DIRS.forEach(function(d, di){ lines.push({ n: n, ni: ni, d: d, di: di }); }); });
-  var bestProj = null, bestProjDist = Infinity;
+  var bestProj = null, bestProjDist = Infinity, bestAxis = null, bestAxisDist = Infinity;
   lines.forEach(function(L){
     var k = (t.x - L.n.x) * L.d[0] + (t.y - L.n.y) * L.d[1];
     var px = L.n.x + L.d[0] * k, py = L.n.y + L.d[1] * k;
     var dist = Math.hypot(t.x - px, t.y - py);
     if (dist < bestProjDist){ bestProjDist = dist; bestProj = { x: px, y: py }; }
+    // retas exatamente horizontais/verticais (0º e 90º)
+    if ((Math.abs(L.d[0]) < 1e-9 || Math.abs(L.d[1]) < 1e-9) && dist < bestAxisDist){ bestAxisDist = dist; bestAxis = { x: px, y: py }; }
   });
+  // Perto de uma reta horizontal/vertical (20px) ou de qualquer reta permitida (10px), o nó desliza sobre
+  // ela: assim, ao devolver um relacionamento para o alinhamento vertical/horizontal com os vizinhos, a
+  // linha volta a ficar reta -- em vez de "grudar" no cruzamento de duas retas inclinadas mais próximo.
+  if (bestAxis && bestAxisDist <= 20) return bestAxis;
+  if (bestProjDist <= 10) return bestProj;
   var bestInt = null, bestIntDist = Infinity, INT_RANGE = 45;
   for (var i = 0; i < lines.length; i++){
     for (var j = i + 1; j < lines.length; j++){
@@ -5433,7 +5441,18 @@ function alignEntityAttributes(entity, mode){
   // preenche a folga entre eles), em vez de um espaçamento fixo -- assim atributos simples (mais
   // baixos, sem elipse) ficam bem próximos entre si, e um atributo maior (composto/multivalorado/
   // derivado) no meio da pilha não fica espremido nem invade o vizinho.
-  var hEffList = attrs.map(function(a, k){ return compositeBlockHeight(a); });
+  // Em "right" os sub-atributos do composto crescem PARA LONGE da entidade, ao lado do próprio nome; só
+  // atrapalham um vizinho cujo texto seja mais largo que o do composto. Se ninguém é, o composto ocupa
+  // só a própria linha na pilha (senão a reserva de altura dos sub-atributos jogava os outros atributos
+  // para longe, como num Codigo "jogado para cima").
+  var hEffList = attrs.map(function(a, k){
+    if (mode === "right" && a.attrKind === "composite"){
+      var cw = dimsList[k].w;
+      var clash = attrs.some(function(o, j){ return j !== k && dimsList[j].w > cw + COMP_SPINE_GAP + 6; });
+      if (!clash) return dimsList[k].h;
+    }
+    return compositeBlockHeight(a);
+  });
   var totalH = hEffList.reduce(function(sum, h){ return sum + h; }, 0) + ATTR_ALIGN_ROW_GAP * (attrs.length - 1);
   var y;
   if (mode === "left" || mode === "right") y = entity.y - totalH / 2; // coluna centralizada na altura da entidade
