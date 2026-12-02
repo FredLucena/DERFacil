@@ -7567,6 +7567,8 @@ function normalizeLoadedLogicalState(parsed){
             name: String((c && c.name) || "campo"),
             dataType: dt.dataType,
             dataSize: dt.dataSize,
+            // Bug relatado: as casas decimais (DECIMAL(8,2)) se perdiam ao reabrir o projeto.
+            dataDecimals: String((c && c.dataDecimals) || ""),
             pk: !!(c && c.pk), fk: !!(c && c.fk),
             fkTable: (c && c.fkTable) || null, fkColumn: (c && c.fkColumn) || null,
             cardChild: normalizeCard(c && c.cardChild),
