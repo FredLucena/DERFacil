@@ -9784,7 +9784,7 @@ function renderModeMenuPanel(){
   var baseHtml = MODE_BASE_ITEMS.map(function(item){ return modeMenuItemHtml(item, item.key === current, "base"); }).join("");
   var extraHtml = (MODE_EXTRA_ITEMS_BY_CURRENT[current] || []).map(function(item){ return modeMenuItemHtml(item, false, "extra"); }).join("");
   var saveHtml = '<hr class="dl-menu-divider">' +
-    '<button type="button" class="dl-menu-item mode-menu-item mode-menu-save" aria-haspopup="true" aria-expanded="false"><span class="mode-menu-item-label">Salvar</span>' +
+    '<button type="button" class="dl-menu-item mode-menu-item mode-menu-save" aria-haspopup="true" aria-expanded="false"><span class="mode-menu-item-label">Exportar</span>' +
     '<svg class="dl-menu-caret-right" viewBox="0 0 6 10" width="6" height="10"><path d="M1 1l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' +
     '<div class="mode-menu-savesub" hidden>' +
     (physicalActive && !dictActive
