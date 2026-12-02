@@ -1,9 +1,7 @@
 <!--
-  Copyright (C) 2026 Fred Jorge Tavares de Lucena — https://www.derfacil.com.br
-  Este programa é um software livre: você pode redistribuí-lo e/ou
-  modificá-lo sob os termos da Licença Pública Geral Affero GNU (AGPL v3).
-  Veja o arquivo LICENSE para mais detalhes.
   DER Fácil — editor gratuito de modelos de banco de dados (conceitual, lógico, físico e dicionário de dados).
+  Desenvolvido por Prof. Fred Lucena — https://www.derfacil.com.br
+  © 2026 Prof. Fred Lucena. Todos os direitos reservados.
 -->
 <meta charset="utf-8">
 <title>DER Fácil</title>
@@ -303,6 +301,8 @@
   .toolbar-pin-row input{ flex-shrink:0; cursor:pointer; }
   /* Pedido do usuário: títulos das categorias (e o botão "Sobre") em negrito -- peso 800 e cor
      do texto principal, já que o 600 em cinza claro de antes quase não se distinguia. */
+  .dbms-select{ width:100%; box-sizing:border-box; padding:5px 6px; font:inherit; font-size:13px; border:1px solid var(--border-soft); border-radius:6px; background:var(--surface); color:var(--ink); cursor:pointer; }
+  .tgroup.dbms-group{ padding-bottom:9px; margin-bottom:4px; border-bottom:1px solid var(--border-soft); }
   .tgroup-label{
     font-size:10.5px; font-weight:800; letter-spacing:.08em; text-transform:uppercase;
     color:var(--ink); padding:0 2px;
@@ -983,6 +983,15 @@
   <aside class="toolbar" id="toolbarWrap">
    <div class="toolbar-inner" id="toolbarInner">
     <div id="toolbarConceptual">
+    <div class="tgroup dbms-group">
+      <div class="tgroup-label">SGBDR</div>
+      <select id="dbmsSelect" class="dbms-select" title="Sistema gerenciador de banco de dados relacional (SGBDR) de destino">
+        <option value="SQL Server">SQL Server</option>
+        <option value="Oracle">Oracle</option>
+        <option value="PostgreSQL">PostgreSQL</option>
+        <option value="MySQL">MySQL</option>
+      </select>
+    </div>
     <div class="tgroup">
       <div class="tgroup-label">Entidades</div>
       <button class="tbtn" data-add="entity" data-weak="0">
@@ -1231,8 +1240,43 @@ function paramCountSelectHtml(current){
     return '<option value="' + n + '"' + (clampParamCount(current) === n ? " selected" : "") + '>' + paramCountLabel(n) + '</option>';
   }).join("");
 }
-var DEFAULT_DATA_TYPES = DEFAULT_DATA_TYPE_NAMES.map(function(n){
-  return { name: n, params: defaultParamCountForName(n), defaultSize: "", defaultDecimals: "" };
+// Tipos do SGBDR "SQL Server" (pedido do usuário): nome, quantidade de parâmetros e valores padrão de
+// Tam./Dec. (DECIMAL e NUMERIC com 8,2; TIME com 0). São a lista de fábrica e a que é aplicada
+// sempre que o SQL Server é selecionado na categoria SGBDR.
+var SQLSERVER_TYPES = [
+  ["bit",0],["tinyint",0],["smallint",0],["int",0],["bigint",0],["decimal",2,"8","2"],["numeric",2,"8","2"],
+  ["smallmoney",0],["money",0],["float",1],["real",0],["date",0],["time",1,"0"],["smalldatetime",0],
+  ["datetime",0],["datetime2",1],["datetimeoffset",1],["char",1],["varchar",1],["text",0],["nchar",1],
+  ["nvarchar",1],["ntext",0],["binary",1],["varbinary",1],["image",0],["uniqueidentifier",0],["xml",0],
+  ["sql_variant",0],["rowversion",0],["hierarchyid",0],["geometry",0],["geography",0],["json",0]
+];
+// Tipos do SGBDR "Oracle" (pedido do usuário): [nome, quantidade de parâmetros].
+var ORACLE_TYPES = [
+  ["BFILE",0],["BINARY_DOUBLE",0],["BINARY_FLOAT",0],["BLOB",0],["BOOLEAN",0],["CHAR",1],["CLOB",0],["DATE",0],
+  ["FLOAT",1],["INTERVAL DAY TO SECOND",2],["INTERVAL YEAR TO MONTH",1],["JSON",0],["LONG",0],["LONG RAW",0],
+  ["NCHAR",1],["NCLOB",0],["NUMBER",2],["NVARCHAR2",1],["RAW",1],["ROWID",0],["TIMESTAMP",1],
+  ["TIMESTAMP WITH LOCAL TIME ZONE",1],["TIMESTAMP WITH TIME ZONE",1],["UROWID",1],["VARCHAR2",1],["VECTOR",2],["XMLType",0]
+];
+// Tipos do SGBDR "PostgreSQL" (pedido do usuário): [nome, quantidade de parâmetros]. Os apelidos da
+// tabela (bool, char) não entram: valem os nomes principais.
+var POSTGRESQL_TYPES = [
+  ["bigint",0],["bigserial",0],["boolean",0],["bytea",0],["character",1],["character varying",1],["date",0],
+  ["double precision",1],["integer",0],["money",0],["numeric",2],["real",0],["serial",0],["smallint",0],
+  ["smallserial",0],["text",0],["time",1],["time with time zone",1],["timestamp",1],["timestamp with time zone",1],
+  ["interval",2],["bit",1],["bit varying",1],["json",0],["jsonb",0],["xml",0],["uuid",0],["cidr",0],["inet",0],
+  ["macaddr",0],["macaddr8",0]
+];
+// Tipos do SGBDR "MySQL" (pedido do usuário): [nome, quantidade de parâmetros]. Os apelidos da tabela
+// (SERIAL, INTEGER, DOUBLE PRECISION, REAL, NVARCHAR) não entram: valem os nomes principais.
+var MYSQL_TYPES = [
+  ["BIGINT",1],["BINARY",1],["BIT",1],["BLOB",1],["CHAR",1],["DATE",0],["DATETIME",1],["DECIMAL",2],["DOUBLE",2],
+  ["ENUM",0],["FLOAT",2],["INT",1],["JSON",0],["LONGBLOB",0],["LONGTEXT",0],["MEDIUMBLOB",0],["MEDIUMINT",1],
+  ["MEDIUMTEXT",0],["SET",1],["SMALLINT",1],["TEXT",1],["TIME",1],["TIMESTAMP",1],["TINYBLOB",0],["TINYINT",1],
+  ["TINYTEXT",0],["VARBINARY",1],["VARCHAR",1],["VECTOR",1],["YEAR",0]
+];
+var DBMS_TYPE_LISTS = { "SQL Server": SQLSERVER_TYPES, "Oracle": ORACLE_TYPES, "PostgreSQL": POSTGRESQL_TYPES, "MySQL": MYSQL_TYPES };
+var DEFAULT_DATA_TYPES = SQLSERVER_TYPES.map(function(t){
+  return { name: t[0], params: t[1], defaultSize: t[2] || "", defaultDecimals: t[3] || "" };
 });
 var customDataTypes = DEFAULT_DATA_TYPES.map(function(t){
   return { name: t.name, params: t.params, defaultSize: t.defaultSize, defaultDecimals: t.defaultDecimals };
@@ -1374,6 +1418,8 @@ var GRID_SIZE_MIN = 2, GRID_SIZE_MAX = 100;
 var GRID_SIZE = 4;              // espaçamento (em px do SVG) dos pontos do fundo e do encaixe ao arrastar
 var snapToGrid = true; // sempre ligado (Alt solta o encaixe durante o arraste)
 var angle45 = false; // caixa "45º": a ligação do objeto arrastado fica em múltiplos de 45º
+var DBMS_LIST = ["SQL Server", "Oracle", "PostgreSQL", "MySQL"];
+var dbms = "SQL Server"; // SGBDR escolhido na barra lateral (padrão: SQL Server)
 var angle15 = true; // caixa "15º": idem, em múltiplos de 15º (exclusiva com a de 45º)
 function snapValue(v){ return Math.round(v / GRID_SIZE) * GRID_SIZE; }
 
@@ -1412,7 +1458,7 @@ function setGridSize(v, skipSave){
 // para valerem em qualquer diagrama aberto depois, inclusive num navegador sem nada salvo ainda.
 function savePrefs(){
   try {
-    localStorage.setItem(PREFS_KEY, JSON.stringify({ gridSize: GRID_SIZE, snapToGrid: snapToGrid, angle45: angle45, angle15: angle15, defV2: 1, panelPinned: panelPinned, toolbarPinned: toolbarPinned, toolbarWidth: toolbarWidth }));
+    localStorage.setItem(PREFS_KEY, JSON.stringify({ gridSize: GRID_SIZE, snapToGrid: snapToGrid, angle45: angle45, angle15: angle15, dbms: dbms, defV2: 1, panelPinned: panelPinned, toolbarPinned: toolbarPinned, toolbarWidth: toolbarWidth }));
   } catch (err){ /* localStorage indisponível: preferências não persistem, mas o app segue funcionando */ }
 }
 function loadPrefs(){
@@ -1421,6 +1467,7 @@ function loadPrefs(){
     if (!raw) return;
     var p = JSON.parse(raw);
     // Novos padrões (grade 4 e 15º): preferências salvas antes desta versão (sem "defV2") não os sobrescrevem.
+    if (p && DBMS_LIST.indexOf(p.dbms) >= 0) dbms = p.dbms;
     if (p && p.defV2 === 1 && isFinite(Number(p.gridSize))) GRID_SIZE = clamp(Math.round(Number(p.gridSize)), GRID_SIZE_MIN, GRID_SIZE_MAX);
     // O encaixe na grade é permanente (ignora preferência antiga); só Alt solta temporariamente.
     if (p && p.defV2 === 1 && typeof p.angle45 === "boolean") angle45 = p.angle45;
@@ -1558,6 +1605,26 @@ function saveDataTypePrefs(){
   try {
     localStorage.setItem(TYPES_KEY, JSON.stringify(customDataTypes));
   } catch (err){ /* localStorage indisponível: a lista não persiste, mas o app segue funcionando */ }
+}
+// Aplica a lista de tipos do SGBDR escolhido. Cada um dos quatro SGBDRs tem lista própria (DBMS_TYPE_LISTS).
+// Na primeira abertura desta versão, a lista salva antes é substituída uma única vez pela do SGBDR
+// selecionado; depois, o que o usuário editar persiste até ele trocar de SGBDR.
+var TYPES_DBMS_KEY = "estudioDER.typesDbms.v2";
+function applyDbmsTypes(name){
+  var src = DBMS_TYPE_LISTS[name];
+  if (!src) return false;
+  customDataTypes = src.map(function(t){
+    return { name: t[0], params: t[1], defaultSize: t[2] || "", defaultDecimals: t[3] || "" };
+  });
+  sortDataTypes(customDataTypes);
+  saveDataTypePrefs();
+  try { localStorage.setItem(TYPES_DBMS_KEY, name); } catch (err){}
+  return true;
+}
+function ensureDbmsTypes(){
+  var applied = null;
+  try { applied = localStorage.getItem(TYPES_DBMS_KEY); } catch (err){}
+  if (DBMS_TYPE_LISTS[dbms] && applied !== dbms) applyDbmsTypes(dbms);
 }
 function loadDataTypePrefs(){
   try {
@@ -4844,6 +4911,16 @@ function layoutWholeModel(vertical){
 // na vertical (mesma coluna) -- e com a distância mínima (uniforme em cada direção) entre as formas, para
 // as cardinalidades continuarem visíveis. Sem seleção, vale para todos os objetos do modelo.
 var LAYOUT_L_GAP_H = 52, LAYOUT_L_GAP_V = 40;   // Ctrl+L: distância mínima entre formas ligadas (horizontal cabe a pílula de cardinalidade)
+function attrReach(node, side, otherHalfH){
+  var best = 0, d0 = computeDims(node);
+  [node].concat(collectAttributeDescendants(node.id)).forEach(function(n){
+    var d = computeDims(n), cx = centerX(n, d);
+    if (n !== node && (n.y + d.h / 2 < node.y - otherHalfH || n.y - d.h / 2 > node.y + otherHalfH)) return;
+    var reach = side > 0 ? (cx + d.w / 2) - node.x : node.x - (cx - d.w / 2);
+    best = Math.max(best, reach);
+  });
+  return best;
+}
 function layoutKeepingDirections(){
   var selected = Array.from(selectedNodeIds).map(getNode).filter(Boolean);
   var S = (selected.length ? selected : state.nodes).filter(function(n){
@@ -4899,7 +4976,7 @@ function layoutKeepingDirections(){
   // distância uniforme por direção: a maior folga exigida pelos atributos de cada par vale para todos
   // Base menor que a do Ctrl+AH/AV (CHAIN_GAP): só o necessário para a pílula de cardinalidade caber.
   var BASE = { h: LAYOUT_L_GAP_H, v: LAYOUT_L_GAP_V }; // Ctrl+L: mais compacto que o Ctrl+AH/AV (pedido: "mais próximos")
-  var D = { h: BASE.h, v: BASE.v };
+  var D = { h: BASE.h, v: BASE.v }, needOf = {};
   links.forEach(function(e){
     var a = e.from, b = e.to, horiz = isH(a, b);
     var first = horiz ? (orig[a].x <= orig[b].x ? a : b) : (vSign(a, b) === 1 ? a : b);
@@ -4907,12 +4984,20 @@ function layoutKeepingDirections(){
     var na = getNode(first), nb = getNode(second);
     var halfA = (horiz ? orig[first].w : orig[first].h) / 2, halfB = (horiz ? orig[second].w : orig[second].h) / 2;
     var ea = axisExtent(na, !horiz), eb = axisExtent(nb, !horiz);
+    if (horiz){
+      // Só conta o que os atributos avançam na direção do vizinho se eles estiverem na MESMA faixa vertical dele
+      // (atributos acima da entidade não colidem com um losango mais baixo ao lado).
+      ea = { before: ea.before, after: attrReach(na, 1, orig[second].h / 2) };
+      eb = { before: attrReach(nb, -1, orig[first].h / 2), after: eb.after };
+    }
     var need = (horiz ? BASE.h : BASE.v) + Math.max(0, ea.after - halfA) + Math.max(0, eb.before - halfB);
     // Ligação de chave estrangeira tem uma pílula de cardinalidade em CADA ponta (a 25% e a 75% da linha):
     // na horizontal o vão precisa ser largo o bastante para as duas pílulas não se tocarem.
     if (e.kind === "fk") need = Math.max(need, horiz ? 76 : 64);
-    if (horiz) D.h = Math.max(D.h, need); else D.v = Math.max(D.v, need);
+    // Pedido do usuário: entidades e relacionamentos muito afastados -- cada ligação usa a SUA folga (não mais a maior de todas).
+    needOf[a + "|" + b] = need; needOf[b + "|" + a] = need;
   });
+  var gapFor = function(p, k, horiz){ var v = needOf[p + "|" + k]; return v === undefined ? (horiz ? D.h : D.v) : v; };
   var placed = {}, count = 0;
   var treeParent = {}, treeKids = {}, parentHoriz = {}, placeOrder = {}, orderN = 0;
   var GAP_SIB = 24; // vão entre irmãos que saem do mesmo objeto na mesma direção (ex.: subclasses sob o triângulo)
@@ -4955,8 +5040,8 @@ function layoutKeepingDirections(){
         var g = groups[key];
         // posição ao longo do eixo da ligação
         g.ids.forEach(function(k){
-          if (g.horiz) pos[k] = { x: pos[pid].x + g.sgn * (orig[pid].w / 2 + D.h + orig[k].w / 2), y: pos[pid].y };
-          else pos[k] = { x: pos[pid].x, y: pos[pid].y + g.sgn * (orig[pid].h / 2 + D.v + orig[k].h / 2) };
+          if (g.horiz) pos[k] = { x: pos[pid].x + g.sgn * (orig[pid].w / 2 + gapFor(pid, k, true) + orig[k].w / 2), y: pos[pid].y };
+          else pos[k] = { x: pos[pid].x, y: pos[pid].y + g.sgn * (orig[pid].h / 2 + gapFor(pid, k, false) + orig[k].h / 2) };
         });
         if (g.ids.length > 1){
           // espalha no eixo transversal, na ordem original, com vão GAP_SIB entre as extensões (com atributos)
@@ -5015,6 +5100,18 @@ function layoutKeepingDirections(){
     });
     return { x1:x1 - OV, y1:y1 - OV, x2:x2 + OV, y2:y2 + OV };
   };
+  var partRects = function(n){
+    var list = (n.type === "table" || n.type === "note") ? [n] : [n].concat(collectAttributeDescendants(n.id));
+    return list.map(function(m){ var d = computeDims(m), cx = centerX(m, d); return { x1: cx - d.w / 2, x2: cx + d.w / 2, y1: m.y - d.h / 2, y2: m.y + d.h / 2 }; });
+  };
+  var partsTouch = function(A, B, m){
+    var ra = partRects(A), rb = partRects(B);
+    for (var i = 0; i < ra.length; i++) for (var j = 0; j < rb.length; j++){
+      var p = ra[i], q = rb[j];
+      if (!(p.x1 - m >= q.x2 + m || q.x1 - m >= p.x2 + m || p.y1 - m >= q.y2 + m || q.y1 - m >= p.y2 + m)) return true;
+    }
+    return false;
+  };
   var subtreeOf = function(id){
     var out = [id], i = 0;
     while (i < out.length){ (treeKids[out[i]] || []).forEach(function(k){ out.push(k); }); i++; }
@@ -5030,6 +5127,9 @@ function layoutKeepingDirections(){
         var A = shapeNodes[i1], B = shapeNodes[i2];
         var ba = boxOf(A), bb = boxOf(B);
         if (ba.x1 >= bb.x2 || bb.x1 >= ba.x2 || ba.y1 >= bb.y2 || bb.y1 >= ba.y2) continue;
+        // Caixas englobantes se tocam, mas só vale se alguma PEÇA (forma ou atributo) de um toca alguma peça do outro --
+        // evita afastar um losango por causa do vazio ao lado de atributos que ficam acima da entidade.
+        if (!partsTouch(A, B, 3)) continue;
         var aS = !!inS[A.id] && (A.id in placeOrder), bS = !!inS[B.id] && (B.id in placeOrder);
         var mover = null, fixed = null;
         if (aS && bS){
@@ -5941,8 +6041,53 @@ document.getElementById("zoomOut").addEventListener("click", function(){ zoomBy(
 document.getElementById("zoomFit").addEventListener("click", fitToContent);
 
 /* ---------- toolbar: adicionar / conectar / excluir ---------- */
+// Pedido do usuário: DOIS CLIQUES num botão de objeto adicionam o objeto automaticamente, no centro da
+// área visível do quadro (deslocado se já houver algo ali), em vez de esperar um clique no quadro.
+function placePendingAtViewCenter(){
+  if (!pendingAdd) return;
+  var rect = stageEl.getBoundingClientRect();
+  var pt = screenToSvg(rect.left + rect.width / 2, rect.top + rect.height / 2);
+  if (snapToGrid){ pt = { x: snapValue(pt.x), y: snapValue(pt.y) }; }
+  for (var k = 0; k < 40; k++){
+    var busy = state.nodes.some(function(n){ return Math.abs(n.x - pt.x) < 90 && Math.abs(n.y - pt.y) < 50; });
+    if (!busy) break;
+    pt = { x: pt.x + 40, y: pt.y + 40 };
+    if (snapToGrid){ pt = { x: snapValue(pt.x), y: snapValue(pt.y) }; }
+  }
+  if (pendingAdd.type === "generalization"){
+    pendingAdd = null; render(); handleGeneralizationDrop(pt); return;
+  }
+  if (pendingAdd.type === "selfrel"){
+    showToast("Selecione uma entidade e use o botão, ou clique em cima de uma entidade, para criar o autorrelacionamento.", "warn");
+    return;
+  }
+  var opts = {};
+  if (pendingAdd.type === "entity") opts.weak = !!pendingAdd.weak;
+  if (pendingAdd.type === "relationship"){ opts.identifying = !!pendingAdd.identifying; if (pendingAdd.associative) opts.associative = true; }
+  if (pendingAdd.type === "attribute"){ opts.attrKind = pendingAdd.kind || "simple"; opts.isKey = !!pendingAdd.key && opts.attrKind !== "derived" && opts.attrKind !== "composite"; }
+  if (pendingAdd.type === "note") opts.runs = [[{ text:"Escreva sua anotação aqui...", bold:false, italic:false, underline:false, fontSize:12 }]];
+  if (pendingAdd.type === "table") opts.columns = [{ name:"id", dataType:"INT", pk:true, fk:false, fkTable:null, fkColumn:null }];
+  var n = addNodeAt(pendingAdd.type, opts, pt.x, pt.y);
+  pendingAdd = null;
+  selectedNodeIds = new Set([n.id]);
+  selectedEdgeIds = new Set();
+  render();
+  if (n.type === "attribute" && n.attrKind === "composite"){
+    askCompositeQty(function(q, nm){ if (q){ addCompositeChildren(n, q, nm); render(); } });
+  }
+}
 document.querySelectorAll(".tbtn[data-add]").forEach(function(btn){
+  btn.addEventListener("dblclick", function(){
+    var type = btn.getAttribute("data-add");
+    // Só age se o 1º clique deixou a ferramenta armada para ESTE botão (os cliques que já criam na hora,
+    // com uma seleção, não deixam nada armado: nesse caso o duplo clique não faz mais nada).
+    if (!pendingAdd || pendingAdd.type !== type) return;
+    placePendingAtViewCenter();
+  });
   btn.addEventListener("click", function(e){
+    // O 2º clique de um duplo clique não deve desarmar a ferramenta (nem repetir a ação imediata): quem
+    // trata o duplo clique é o evento "dblclick" acima.
+    if (e.detail >= 2) return;
     var type = btn.getAttribute("data-add");
     var weak = btn.getAttribute("data-weak") === "1";
     var identifying = btn.getAttribute("data-identifying") === "1";
@@ -6222,6 +6367,14 @@ document.getElementById("btnAddFkColumn").addEventListener("click", function(){
 var chkAngle45 = document.getElementById("chkAngle45");
 var chkAngle15 = document.getElementById("chkAngle15");
 chkAngle45.checked = angle45;
+var dbmsSelectEl = document.getElementById("dbmsSelect");
+dbmsSelectEl.value = dbms;
+dbmsSelectEl.addEventListener("change", function(){
+  dbms = dbmsSelectEl.value; savePrefs();
+  var applied = applyDbmsTypes(dbms);
+  if (applied) render();
+  showToast("SGBDR: " + dbms + (applied ? " — tipos de dados do " + dbms + " aplicados." : "."));
+});
 chkAngle15.checked = angle15;
 // As caixas 15º e 45º são exclusivas: marcar uma desmarca a outra.
 chkAngle45.addEventListener("change", function(){
@@ -6321,7 +6474,7 @@ document.addEventListener("keydown", function(e){
     var alignFollowupNode = pendingAlignBefore.node;
     var alignFollowupMode = ALIGN_SHORTCUT_KEYS[e.key.toLowerCase()];
     clearAlignShortcutPending();
-    if (isFitFollowup){ fitToContent(); }
+    if (isFitFollowup){ selectedNodeIds = new Set(); selectedEdgeIds = new Set(); fitToContent(); render(); }
     else if (isLayoutFollowup) layoutWholeModel(alignKeyLc === "v");
     else applyAttributeAlignShortcut(alignFollowupNode, alignFollowupMode);
   } else if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === "a" || e.key === "A") && !inField){
@@ -6356,7 +6509,11 @@ document.addEventListener("keydown", function(e){
     // continua horizontal, vertical continua vertical) e a distância mínima entre entidades e relacionamentos
     // para as cardinalidades continuarem visíveis (ver CHAIN_GAP / layoutModelPart).
     e.preventDefault(); // também evita o atalho do navegador (foco na barra de endereço)
-    if (!physicalActive && !dictActive && !pendingAdd && !connectMode) layoutKeepingDirections();
+    if (!physicalActive && !dictActive && !pendingAdd && !connectMode){
+      layoutKeepingDirections();
+      // Pedido do usuário: após o Ctrl+L, acionar o Ctrl+J (ajustar à tela) e limpar a seleção.
+      selectedNodeIds = new Set(); selectedEdgeIds = new Set(); fitToContent(); render();
+    }
   } else if (isDictFollowup){
     // Ctrl+DD: vai para o Dicionário de Dados (item "Dicionário de Dados" do menu de modelos) --
     // abre o que já existe (editado/salvo) e só gera na primeira vez, sem sobrescrever edições.
@@ -6632,7 +6789,7 @@ function renderTablePanel(n){
     // cadastrado (foi excluído da lista, ou veio de um projeto salvo em outro navegador), ele
     // ainda aparece como opção extra, para não trocar o valor da coluna sem o usuário pedir.
     var typeOptions = customDataTypes.slice();
-    if (c.dataType && !typeOptions.some(function(t){ return t.name === c.dataType; })){
+    if (c.dataType && !typeOptions.some(function(t){ return t.name.toUpperCase() === String(c.dataType).toUpperCase(); })){
       typeOptions.push({ name: c.dataType, params: defaultParamCountForName(c.dataType) });
       sortDataTypes(typeOptions);
     }
@@ -6640,7 +6797,7 @@ function renderTablePanel(n){
     html += '<div class="col-row-line col-row-type-line">';
     html += '<span class="col-row-label">Tipo</span>';
     html += '<select class="col-type-base" data-i="' + i + '"' + fkTypeAttrs + '>' + typeOptions.map(function(t){
-      return '<option value="' + escapeHtml(t.name) + '"' + (c.dataType === t.name ? " selected" : "") + '>' + escapeHtml(t.name) + '</option>';
+      return '<option value="' + escapeHtml(t.name) + '"' + (String(c.dataType).toUpperCase() === t.name.toUpperCase() ? " selected" : "") + '>' + escapeHtml(t.name) + '</option>';
     }).join("") + '</select>';
     html += '</div>';
     // Quantidade de parâmetros do tipo atual (0/1/2, cadastrada em "Gerenciar tipos") -- decide se
@@ -7577,7 +7734,38 @@ function convertConceptualToLogical(conceptual){
       ownAttrsOf(attrNode.id).forEach(function(k){ cols = cols.concat(columnsForAttr(k)); });
       return cols;
     }
-    return [{ name: slugColumnName(attrNode.name), dataType:"VARCHAR", dataSize:"50", pk: !!attrNode.isKey && !cannotBeKey(attrNode), fk:false, fkTable:null, fkColumn:null }];
+    var isPkAttr = !!attrNode.isKey && !cannotBeKey(attrNode);
+    // Pedido do usuário: no SGBDR SQL Server, identificador cujo nome contém cd, codigo, id, numero ou nr
+    // (como palavra) é gerado como INT; as chaves estrangeiras que o referenciam herdam o tipo.
+    if (isPkAttr && dbms === "SQL Server" && isIntegerKeyName(attrNode.name)){
+      return [{ name: slugColumnName(attrNode.name), dataType:"INT", dataSize:"", pk:true, fk:false, fkTable:null, fkColumn:null }];
+    }
+    // Idem para datas: no SQL Server, atributo cujo nome tem como palavra dt, data ou date vira DATE.
+    if (dbms === "SQL Server" && isDateName(attrNode.name)){
+      return [{ name: slugColumnName(attrNode.name), dataType:"DATE", dataSize:"", pk: isPkAttr, fk:false, fkTable:null, fkColumn:null }];
+    }
+    // E horas: palavra hr, hora, inicio ou termino -> TIME(0) (a regra da data, acima, tem prioridade:
+    // "data_inicio" é DATE).
+    if (dbms === "SQL Server" && isTimeName(attrNode.name)){
+      return [{ name: slugColumnName(attrNode.name), dataType:"TIME", dataSize:"0", pk: isPkAttr, fk:false, fkTable:null, fkColumn:null }];
+    }
+    // E valores: palavra vl, valor, pr ou preco -> DECIMAL(8,2) (data e hora, acima, têm prioridade).
+    if (dbms === "SQL Server" && isMoneyName(attrNode.name)){
+      return [{ name: slugColumnName(attrNode.name), dataType:"DECIMAL", dataSize:"8", dataDecimals:"2", pk: isPkAttr, fk:false, fkTable:null, fkColumn:null }];
+    }
+    // E sexo/gênero: palavra sx, sexo ou genero -> CHAR(1) (as regras anteriores têm prioridade).
+    if (dbms === "SQL Server" && isSexName(attrNode.name)){
+      return [{ name: slugColumnName(attrNode.name), dataType:"CHAR", dataSize:"1", pk: isPkAttr, fk:false, fkTable:null, fkColumn:null }];
+    }
+    // E UF: palavra uf ou estado -> CHAR(2) (as regras anteriores têm prioridade).
+    if (dbms === "SQL Server" && nameWords(attrNode.name).some(function(w){ return w === "uf" || w === "estado"; })){
+      return [{ name: slugColumnName(attrNode.name), dataType:"CHAR", dataSize:"2", pk: isPkAttr, fk:false, fkTable:null, fkColumn:null }];
+    }
+    // E CEP: palavra cep -> CHAR(8) (as regras anteriores têm prioridade).
+    if (dbms === "SQL Server" && nameWords(attrNode.name).indexOf("cep") !== -1){
+      return [{ name: slugColumnName(attrNode.name), dataType:"CHAR", dataSize:"8", pk: isPkAttr, fk:false, fkTable:null, fkColumn:null }];
+    }
+    return [{ name: slugColumnName(attrNode.name), dataType:"VARCHAR", dataSize:"50", pk: isPkAttr, fk:false, fkTable:null, fkColumn:null }];
   }
 
   function participantsOf(relId){
@@ -7913,7 +8101,11 @@ function preserveLogicalColumnEditsAcrossRegeneration(oldLogical, newLogical, sq
       // Tipo de dado (e tamanho/decimais) -- só faz sentido reaproveitar do registro antigo quando
       // ele tinha um tipo realmente definido; um registro antigo sem dataType (não deveria
       // acontecer, mas por segurança) deixa o valor recém-gerado (VARCHAR/50) como está.
-      if (chosen && chosen.dataType){
+      // Exceção: coluna que a regra do SQL Server agora gera como INT, DATE, TIME, DECIMAL ou CHAR(1), mas que no modelo anterior ainda
+      // estava com o VARCHAR(50) padrão (nunca editado) -- passa a INT; um tipo que o usuário mudou é mantido.
+      var upgradeToInt = !!(chosen && !(sqlEdits && sqlEdits[key]) && !c.fk && (["int", "date", "time", "decimal", "char"].indexOf(String(c.dataType).toLowerCase()) !== -1) &&
+        String(chosen.dataType).toUpperCase() === "VARCHAR" && String(chosen.dataSize || "") === "50");
+      if (chosen && chosen.dataType && !upgradeToInt){
         c.dataType = String(chosen.dataType);
         c.dataSize = String(chosen.dataSize || "");
         c.dataDecimals = String(chosen.dataDecimals || "");
@@ -7922,8 +8114,55 @@ function preserveLogicalColumnEditsAcrossRegeneration(oldLogical, newLogical, sq
       c.constraints = (chosen && Array.isArray(chosen.constraints) && chosen.constraints.length) ? chosen.constraints.map(function(cst){
         return { name: String(cst.name || ""), p1: String(cst.p1 || ""), p2: String(cst.p2 || "") };
       }) : [];
+      // Pedido do usuário: ao gerar o modelo lógico, todo campo recebe NOT NULL, exceto os que contêm
+      // complemento, observacao, critica ou sugestao (sem diferenciar maiúsculas/acentos; a raiz da
+      // palavra cobre plural e variações: "observacoes", "criticas", "sugestoes"...). Colunas cuja
+      // definição veio do SQL da tela Física respeitam o que está lá.
+      if (!(sqlEdits && sqlEdits[key]) && !columnExemptFromNotNull(c.name) &&
+          !c.constraints.some(function(k){ return k.name === "NOT NULL"; })){
+        c.constraints.unshift({ name: "NOT NULL", p1: "", p2: "" });
+      }
     });
   });
+  // O tipo de uma chave estrangeira acompanha o da chave primária que ela referencia (duas passadas
+  // cobrem cadeias de FKs): sem isso, uma PK que passou a INT deixava a FK antiga com VARCHAR(50).
+  for (var pass = 0; pass < 2; pass++){
+    newLogical.nodes.forEach(function(t){
+      if (t.type !== "table" || !Array.isArray(t.columns)) return;
+      t.columns.forEach(function(c){
+        if (!c.fk || !c.fkTable || !c.fkColumn) return;
+        var ref = newLogical.nodes.filter(function(n){ return n.id === c.fkTable; })[0];
+        var pkc = ref && Array.isArray(ref.columns) ? ref.columns.filter(function(x){ return x.name === c.fkColumn; })[0] : null;
+        if (pkc && pkc.dataType){ c.dataType = pkc.dataType; c.dataSize = pkc.dataSize || ""; c.dataDecimals = pkc.dataDecimals || ""; }
+      });
+    });
+  }
+}
+// O nome tem como PALAVRA cd, codigo, id, numero ou nr? (sem diferenciar maiúsculas/acentos; separa por
+// espaço, "_", "-" e por mudança de minúscula para maiúscula: "idCliente", "Nr_Pedido", "Código do aluno").
+function nameWords(name){
+  var raw = String(name || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  return raw.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase().split(/[^a-z0-9]+/);
+}
+function isIntegerKeyName(name){
+  return nameWords(name).some(function(w){ return w === "cd" || w === "codigo" || w === "id" || w === "numero" || w === "nr"; });
+}
+// O nome tem como palavra dt, data ou date? (mesma separação de palavras de isIntegerKeyName)
+function isSexName(name){
+  return nameWords(name).some(function(w){ return w === "sx" || w === "sexo" || w === "genero"; });
+}
+function isMoneyName(name){
+  return nameWords(name).some(function(w){ return w === "vl" || w === "valor" || w === "pr" || w === "preco"; });
+}
+function isTimeName(name){
+  return nameWords(name).some(function(w){ return w === "hr" || w === "hora" || w === "inicio" || w === "termino"; });
+}
+function isDateName(name){
+  return nameWords(name).some(function(w){ return w === "dt" || w === "data" || w === "date"; });
+}
+function columnExemptFromNotNull(name){
+  var n = String(name || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  return /complement|observac|critic|sugest/.test(n);
 }
 
 // Converte o modelo lógico (tabelas) de volta num rascunho do modelo conceitual (DER em notação
@@ -10135,8 +10374,13 @@ document.getElementById("btnManageConstraints").addEventListener("click", functi
 isDarkTheme = computeInitialDarkTheme();
 applyTheme();
 loadPrefs();
+document.getElementById("dbmsSelect").value = dbms;
+// As caixas 15º/45º são criadas com o padrão antes de loadPrefs(): sincroniza com o que foi carregado.
+chkAngle45.checked = angle45;
+chkAngle15.checked = angle15;
 applyToolbarWidth();
 loadDataTypePrefs();
+ensureDbmsTypes();
 loadConstraintPrefs();
 loadInitialState();
 projectNameInput.value = state.projectName;
