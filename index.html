@@ -1095,7 +1095,7 @@
         <label for="gridSizeInput">Espaçamento da grade</label>
         <div class="grid-size-row">
           <button type="button" id="gridSizeDown" title="Diminuir espaçamento">−</button>
-          <input type="number" id="gridSizeInput" min="2" max="100" step="2" value="4">
+          <input type="number" id="gridSizeInput" min="2" max="100" step="2" value="2">
           <button type="button" id="gridSizeUp" title="Aumentar espaçamento">+</button>
         </div>
       </div>
@@ -1410,7 +1410,7 @@ var undoSuppressed = false;      // true durante applySnapshotString(), para nã
 var pendingAdd = null;           // {type, weak, identifying, kind}
 var spaceHeld = false;
 var GRID_SIZE_MIN = 2, GRID_SIZE_MAX = 100;
-var GRID_SIZE = 4;              // espaçamento (em px do SVG) dos pontos do fundo e do encaixe ao arrastar
+var GRID_SIZE = 2;              // espaçamento (em px do SVG) dos pontos do fundo e do encaixe ao arrastar
 var snapToGrid = true; // sempre ligado (Alt solta o encaixe durante o arraste)
 var angle45 = false; // caixa "45º": a ligação do objeto arrastado fica em múltiplos de 45º
 var DBMS_LIST = ["SQL Server", "Oracle", "PostgreSQL", "MySQL"];
@@ -1453,7 +1453,7 @@ function setGridSize(v, skipSave){
 // para valerem em qualquer diagrama aberto depois, inclusive num navegador sem nada salvo ainda.
 function savePrefs(){
   try {
-    localStorage.setItem(PREFS_KEY, JSON.stringify({ gridSize: GRID_SIZE, snapToGrid: snapToGrid, angle45: angle45, angle15: angle15, dbms: dbms, defV2: 1, panelPinned: panelPinned, toolbarPinned: toolbarPinned, toolbarWidth: toolbarWidth }));
+    localStorage.setItem(PREFS_KEY, JSON.stringify({ gridSize: GRID_SIZE, snapToGrid: snapToGrid, angle45: angle45, angle15: angle15, dbms: dbms, defV2: 1, defV3: 1, panelPinned: panelPinned, toolbarPinned: toolbarPinned, toolbarWidth: toolbarWidth }));
   } catch (err){ /* localStorage indisponível: preferências não persistem, mas o app segue funcionando */ }
 }
 function loadPrefs(){
@@ -1463,7 +1463,7 @@ function loadPrefs(){
     var p = JSON.parse(raw);
     // Novos padrões (grade 4 e 15º): preferências salvas antes desta versão (sem "defV2") não os sobrescrevem.
     if (p && DBMS_LIST.indexOf(p.dbms) >= 0) dbms = p.dbms;
-    if (p && p.defV2 === 1 && isFinite(Number(p.gridSize))) GRID_SIZE = clamp(Math.round(Number(p.gridSize)), GRID_SIZE_MIN, GRID_SIZE_MAX);
+    if (p && p.defV3 === 1 && isFinite(Number(p.gridSize))) GRID_SIZE = clamp(Math.round(Number(p.gridSize)), GRID_SIZE_MIN, GRID_SIZE_MAX);
     // O encaixe na grade é permanente (ignora preferência antiga); só Alt solta temporariamente.
     if (p && p.defV2 === 1 && typeof p.angle45 === "boolean") angle45 = p.angle45;
     if (p && p.defV2 === 1 && typeof p.angle15 === "boolean") angle15 = p.angle15 && !angle45;
@@ -1713,7 +1713,9 @@ var BG_COLORS = [
   { id: "verde",  name: "Verde",   light: "hsl(140,38%,92%)", dark: "hsl(145,22%,10%)" },
   { id: "rosa",   name: "Rosa",    light: "hsl(345,60%,94%)", dark: "hsl(345,22%,11%)" },
   { id: "lilas",  name: "Lilás",   light: "hsl(268,50%,94%)", dark: "hsl(268,22%,12%)" },
-  { id: "cinza",  name: "Cinza",   light: "hsl(0,0%,90%)",    dark: "hsl(0,0%,14%)" }
+  { id: "cinza",  name: "Cinza",   light: "hsl(0,0%,90%)",    dark: "hsl(0,0%,14%)" },
+  // Pedido do usuário: fundo e pontos da grade da MESMA cor (grade invisível): branco no tema claro, preto no escuro.
+  { id: "transparente", name: "Transparente", light: "#ffffff", dark: "#000000", dot: "#ffffff", dotDark: "#000000" }
 ];
 var currentBgColor = "padrao";
 try {
@@ -1729,7 +1731,7 @@ function applyBgColor(){
   ["--canvas-bg", "--bg-dot"].forEach(function(v){ root.style.removeProperty(v); });
   if (!col) return;
   root.style.setProperty("--canvas-bg", col);
-  root.style.setProperty("--bg-dot", isDarkTheme ? "rgba(235,235,235,0.12)" : "rgba(30,30,30,0.14)");
+  root.style.setProperty("--bg-dot", (isDarkTheme ? opt.dotDark : opt.dot) || (isDarkTheme ? "rgba(235,235,235,0.12)" : "rgba(30,30,30,0.14)"));
 }
 function setBgColor(id){
   currentBgColor = id;
@@ -2305,8 +2307,21 @@ function deleteEdge(id){
 }
 function deleteSelection(){
   if (selectedNodeIds.size === 0 && selectedEdgeIds.size === 0) return;
+  // Pedido do usuário: ao excluir um atributo, os demais do mesmo dono são reorganizados automaticamente.
+  var ownerIds = {};
+  Array.from(selectedNodeIds).forEach(function(id){
+    var n = getNode(id);
+    if (!n || n.type !== "attribute") return;
+    state.edges.forEach(function(e){ if (e.to === id && e.kind === "plain") ownerIds[e.from] = true; });
+  });
   Array.from(selectedNodeIds).forEach(deleteNode);
   Array.from(selectedEdgeIds).forEach(deleteEdge);
+  Object.keys(ownerIds).forEach(function(oid){
+    var o = getNode(oid);
+    if (!o || selectedNodeIds.has(oid) || !connectedAttributesOf(o).length) return;
+    if (o.type === "attribute"){ if (o.attrKind === "composite") layoutCompositeChildren(o); }
+    else if ((o.type === "entity" || o.type === "relationship") && o.attrAlignMode) alignEntityAttributes(o, o.attrAlignMode, true);
+  });
   selectedNodeIds.clear(); selectedEdgeIds.clear();
   render();
 }
@@ -2373,7 +2388,7 @@ function pasteClipboard(){
         state.edges.push({ id: uid("ed"), from: pTarget.id, to: pMap[n.id], kind:"plain" });
       });
       if (pTarget.type === "attribute") layoutCompositeChildren(pTarget);
-      else alignEntityAttributes(pTarget, pTarget.attrAlignMode || "top");
+      else alignEntityAttributes(pTarget, pTarget.attrAlignMode || "top", true);
       clones.forEach(function(c){ if (c.attrKind === "composite") layoutCompositeChildren(c); });
       selectedNodeIds = new Set([pTarget.id]);
       selectedEdgeIds = new Set();
@@ -2443,6 +2458,23 @@ function cannotBeKey(node){ return node.attrKind === "derived" || node.attrKind 
 // Ao arrastar um atributo, o eixo da linha até o dono (entidade/relacionamento) acompanha onde ele
 // ficou: acima/abaixo do dono (e na largura dele) -> "v" (linha vertical); ao lado -> "h" (horizontal).
 // Sem isso o eixo ficava preso no do último alinhamento e a linha nunca ficava vertical.
+function realignAttributeOwnerAfterMove(attr){
+  var owner = null;
+  state.edges.forEach(function(e){ if (!owner && e.kind === "plain" && e.to === attr.id) owner = getNode(e.from); });
+  if (!owner || connectedAttributesOf(owner).length < 2) return;
+  if (owner.type === "attribute"){ if (owner.attrKind === "composite") layoutCompositeChildren(owner); return; }
+  if ((owner.type === "entity" || owner.type === "relationship") && owner.attrAlignMode){
+    // Região onde o atributo foi solto, em relação ao dono: em cima/embaixo ou à esquerda/direita.
+    var od = computeDims(owner), ad = computeDims(attr);
+    var cx = isBareAttr(attr) ? attr.x + ad.w / 2 : attr.x;
+    var nx = (cx - owner.x) / (od.w / 2), ny = (attr.y - owner.y) / (od.h / 2);
+    var side = Math.abs(ny) >= Math.abs(nx) ? (ny < 0 ? "top" : "bottom") : (nx < 0 ? "left" : "right");
+    // Região diferente da dos demais -> o atributo fica onde foi solto (livre); na mesma região -> volta à fila.
+    if (side !== owner.attrAlignMode) attr.free = true; else delete attr.free;
+    delete attr.side;
+    alignEntityAttributes(owner, owner.attrAlignMode, true);
+  }
+}
 function updateAttrAxisAfterDrag(attr){
   if (!attr || attr.type !== "attribute") return;
   var owner = null;
@@ -2499,7 +2531,7 @@ function compositeBlockWidth(node){
   return kids0(node) ? w + COMP_SPINE_GAP + 10 + kw : w;
 }
 function kids0(node){ return compositeChildrenOf(node).length > 0; }
-var COMPOSITE_ADDRESS_NAMES = ["Logradouro", "Numero", "Complemento", "Bairro", "Cidade", "UF", "CEP"];
+var COMPOSITE_ADDRESS_NAMES = ["logradouro", "numero", "complemento", "bairro", "cidade", "uf", "cep"];
 function addCompositeChildren(comp, n, names){
   if (names && names.length){ comp.name = "Endereco"; }
   for (var i = 0; i < n; i++){
@@ -2516,7 +2548,7 @@ function askCompositeQty(cb){
     '<div style="font-weight:600;margin-bottom:10px">Atributo composto</div>' +
     '<label style="display:block;margin-bottom:12px">Quantidade de atributos derivados (sub-atributos):<br>' +
     '<input id="compQtyInput" type="number" min="1" max="20" value="3" style="margin-top:6px;width:80px;padding:5px;font-size:14px"></label>' +
-    '<label style="display:block;margin:-2px 0 12px;cursor:pointer"><input id="compAddrCheck" type="checkbox" style="margin-right:6px">Endereço <span style="color:#6b7280;font-size:12px">(Logradouro, Numero, Complemento, Bairro, Cidade, UF, CEP)</span></label>' +
+    '<label style="display:block;margin:-2px 0 12px;cursor:pointer"><input id="compAddrCheck" type="checkbox" style="margin-right:6px">Endereço <span style="color:#6b7280;font-size:12px">(logradouro, numero, complemento, bairro, cidade, uf, cep)</span></label>' +
     '<div style="text-align:right"><button id="compQtyCancel" style="padding:6px 12px;margin-right:6px">Cancelar</button><button id="compQtyOk" style="padding:6px 14px;font-weight:600">OK</button></div></div>';
   document.body.appendChild(ov);
   var inp = ov.querySelector("#compQtyInput");
@@ -4056,6 +4088,9 @@ function attachNodeHandlers(g, node){
         // atributo seja arrastado, sem precisar apagar nada; apagar só causava o efeito contrário --
         // a linha "pulava" pra um ponto fora do lugar depois de um arraste pequeno, mesmo dentro da
         // mesma fileira/coluna.)
+        // Pedido do usuário: ao mover um atributo, os demais do mesmo dono são reorganizados (o atributo
+        // movido entra na posição da fila correspondente ao ponto onde foi solto).
+        if (node.type === "attribute") realignAttributeOwnerAfterMove(node);
         render();
       }
     }
@@ -5299,7 +5334,7 @@ function placeSelfRelationshipOnEntity(entity){
 function realignAttributesAfterRename(n){
   if (!n || (n.type !== "entity" && n.type !== "relationship")) return;
   if (!n.attrAlignMode || !connectedAttributesOf(n).length) return;
-  alignEntityAttributes(n, n.attrAlignMode);
+  alignEntityAttributes(n, n.attrAlignMode, true);
 }
 function placeAttributeOnNode(target, kind, stickyAdd, keepTargetSelected, isKey, qty, names){
   if (kind === "composite" && qty === undefined){
@@ -5340,7 +5375,7 @@ function placeAttributeOnNode(target, kind, stickyAdd, keepTargetSelected, isKey
   state.edges.push({ id: uid("ed"), from: target.id, to: attr.id, kind:"plain" });
   if (kind === "composite" && qty) addCompositeChildren(attr, qty, names);   // antes de alinhar: o alinhamento reserva espaço p/ todos os sub-atributos
   if (target.type === "attribute" && target.attrKind === "composite") layoutCompositeChildren(target);
-  else alignEntityAttributes(target, mode);
+  else alignEntityAttributes(target, mode, true);
   selectedNodeIds = new Set([ keepTargetSelected ? target.id : attr.id ]);
   selectedEdgeIds = new Set();
   if (stickyAdd) pendingAdd = stickyAdd;
@@ -5385,23 +5420,37 @@ function attrAlignGapFor(node){ return node.type === "relationship" ? ATTR_ALIGN
 var ATTR_ALIGN_ROW_GAP = 4;   // espaço entre atributos empilhados, em qualquer um dos quatro modos
 var ATTR_ALIGN_BORDER_GAP = 5; // espaço entre os pontos vizinhos da borda, em "top"/"bottom", quando cabem soltos (ver borderXs)
 var ATTR_ALIGN_BORDER_MARGIN = 14; // margem entre o ponto mais externo e a quina da entidade, só quando o grupo não cabe solto e precisa espalhar pela largura dela
-function alignEntityAttributes(entity, mode){
-  var attrs = connectedAttributesOf(entity);
-  if (!attrs.length) return false;
-  var attrGap = attrAlignGapFor(entity);
-  // Lembra a ordem usada da última vez (attrOrderIds) e se era o MESMO arranjo (attrAlignMode) --
-  // placeAttributeOnNode usa attrAlignMode pra reorganizar automaticamente todo o grupo (mantendo a
-  // mesma "estética") sempre que um novo atributo é incluído por ali.
+function alignEntityAttributes(entity, mode, keepSides){
+  var all = connectedAttributesOf(entity);
+  if (!all.length) return false;
+  // Pedido do usuário: um atributo arrastado para uma região diferente dos demais (ex.: os demais acima e ele à
+  // direita) não é reorganizado ("free"); os outros continuam no mesmo sentido de antes. Um comando explícito de
+  // alinhamento (menu, Ctrl+AE/AD/AC/AB) reorganiza tudo de novo; keepSides=true preserva os atributos livres.
+  if (!keepSides) all.forEach(function(x){ delete x.side; delete x.free; });
+  // Atributo "livre" (solto numa região diferente dos demais) não é reorganizado: fica onde o usuário o deixou.
+  all = all.filter(function(x){ return !x.free; });
+  if (!all.length){ return true; }
   var sameModeAsBefore = entity.attrAlignMode === mode;
   entity.attrAlignMode = mode;
-  // Ordem-base: a lembrada da última vez (filtra os que já foram removidos, e acrescenta no fim os
-  // que ainda não apareciam nela -- recém-incluídos), ou a ordem de ligação (criação) se essa
-  // entidade nunca foi organizada antes.
-  var byId = {};
-  attrs.forEach(function(a){ byId[a.id] = a; });
-  var stored = Array.isArray(entity.attrOrderIds) ? entity.attrOrderIds : [];
-  var baseOrder = stored.map(function(id){ return byId[id]; }).filter(Boolean);
-  attrs.forEach(function(a){ if (baseOrder.indexOf(a) === -1) baseOrder.push(a); });
+  var byId0 = {};
+  all.forEach(function(x){ byId0[x.id] = x; });
+  var stored0 = Array.isArray(entity.attrOrderIds) ? entity.attrOrderIds : [];
+  var base0 = stored0.map(function(id){ return byId0[id]; }).filter(Boolean);
+  all.forEach(function(x){ if (base0.indexOf(x) === -1) base0.push(x); });
+  var sides = [mode];
+  all.forEach(function(x){ if (x.side && sides.indexOf(x.side) === -1) sides.push(x.side); });
+  var finalOrder = [];
+  sides.forEach(function(sd){
+    var list = base0.filter(function(x){ return (x.side || mode) === sd; });
+    if (!list.length) return;
+    finalOrder = finalOrder.concat(alignAttrGroup(entity, list, sd, sd === mode ? sameModeAsBefore : true));
+  });
+  entity.attrOrderIds = finalOrder.map(function(x){ return x.id; });
+  return true;
+}
+function alignAttrGroup(entity, attrs, mode, sameModeAsBefore){
+  var attrGap = attrAlignGapFor(entity);
+  var baseOrder = attrs;
   if (sameModeAsBefore){
     // Reorganizando de novo no MESMO arranjo de antes (pelo menu, ou automaticamente ao incluir um
     // novo atributo) -- aí sim respeita se o usuário arrastou algum deles pra outro lugar nesse meio
@@ -5419,7 +5468,6 @@ function alignEntityAttributes(entity, mode){
     });
   }
   attrs = baseOrder;
-  entity.attrOrderIds = attrs.map(function(a){ return a.id; });
   var entityDims = computeDims(entity);
   var dimsList = attrs.map(computeDims);
   // Encaixa na grade só a(s) coordenada(s) de referência da coluna -- nunca a posição de cada
@@ -5528,7 +5576,7 @@ function alignEntityAttributes(entity, mode){
     a.lineAxis = (mode === "left" || mode === "right") ? "h" : "v";
     if (a.attrKind === "composite") layoutCompositeChildren(a);
   });
-  return true;
+  return attrs;
 }
 // Atalhos de teclado para o alinhamento de atributos (pedido do usuário): "Com uma entidade
 // selecionada, gostaria que as teclas de atalho tivessem a seguinte correspondência: ctrl + ae
@@ -6358,7 +6406,9 @@ document.addEventListener("keydown", function(e){
   var isLayoutFollowup = pendingAlignBefore && pendingAlignBefore.layout && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey &&
     (alignKeyLc === "v" || alignKeyLc === "h");
   var isFitFollowup = pendingAlignBefore && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && alignKeyLc === "j";
-  var isAlignShortcutFollowup = !!isFitFollowup || (pendingAlignBefore && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey &&
+  // Ctrl+AA: realinha os atributos de TODAS as entidades/relacionamentos na direção atual de cada um.
+  var isRealignFollowup = pendingAlignBefore && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && alignKeyLc === "a" && !physicalActive && !dictActive;
+  var isAlignShortcutFollowup = !!isFitFollowup || !!isRealignFollowup || (pendingAlignBefore && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey &&
     ((pendingAlignBefore.node && ALIGN_SHORTCUT_KEYS.hasOwnProperty(alignKeyLc)) || isLayoutFollowup));
   if (pendingAlignBefore && !isAlignShortcutFollowup) clearAlignShortcutPending();
   // Atalho de troca de tela (Ctrl+M + C/L/F): mesma lógica de "segunda tecla" acima, mas com seu
@@ -6384,7 +6434,18 @@ document.addEventListener("keydown", function(e){
     var alignFollowupNode = pendingAlignBefore.node;
     var alignFollowupMode = ALIGN_SHORTCUT_KEYS[e.key.toLowerCase()];
     clearAlignShortcutPending();
-    if (isFitFollowup){ selectedNodeIds = new Set(); selectedEdgeIds = new Set(); fitToContent(); render(); }
+    if (isRealignFollowup){
+      var realigned = 0;
+      state.nodes.forEach(function(n){
+        if ((n.type === "entity" || n.type === "relationship") && connectedAttributesOf(n).length){
+          if (alignEntityAttributes(n, n.attrAlignMode || "top", true)) realigned++;
+        }
+      });
+      selectedNodeIds = new Set(); selectedEdgeIds = new Set();
+      render();
+      if (!realigned) showToast("Nenhuma entidade ou relacionamento tem atributos para realinhar.", "warn");
+    }
+    else if (isFitFollowup){ selectedNodeIds = new Set(); selectedEdgeIds = new Set(); fitToContent(); render(); }
     else if (isLayoutFollowup) layoutWholeModel(alignKeyLc === "v");
     else applyAttributeAlignShortcut(alignFollowupNode, alignFollowupMode);
   } else if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === "a" || e.key === "A") && !inField){
@@ -7404,6 +7465,7 @@ function normalizeLoadedState(parsed){
       // abaixo/esquerda/direita) e a ordem dos atributos, usados por alignEntityAttributes para
       // reorganizar o grupo inteiro ao incluir um novo atributo ou reabrir o menu "Organizar".
       lineAxis: (n.lineAxis === "h" || n.lineAxis === "v") ? n.lineAxis : undefined,
+      free: n.free ? true : undefined,
       attrAlignMode: ["top","bottom","left","right"].indexOf(n.attrAlignMode) !== -1 ? n.attrAlignMode : undefined,
       attrOrderIds: Array.isArray(n.attrOrderIds) ? n.attrOrderIds.slice() : undefined
     }, {});
@@ -7715,7 +7777,21 @@ function convertConceptualToLogical(conceptual){
   var tableByEntityId = {};
   entities.forEach(function(e){
     var t = { id: uid("nd"), type:"table", name: e.name || "Tabela", x: e.x, y: e.y, columns: [] };
-    ownAttrsOf(e.id).forEach(function(a){ t.columns = t.columns.concat(columnsForAttr(a)); });
+    // Pedido do usuário: as colunas seguem a ordem do diagrama conceitual a partir do atributo determinante
+    // (identificador): ele vem primeiro e os demais atributos, do mais próximo dele ao mais distante.
+    var own = ownAttrsOf(e.id);
+    var keyAttr = own.filter(function(a){ return a.isKey && !cannotBeKey(a); })[0];
+    if (keyAttr){
+      var idx = {}; own.forEach(function(a, i){ idx[a.id] = i; });
+      var dist = function(a){ return Math.hypot(a.x - keyAttr.x, a.y - keyAttr.y); };
+      own = own.slice().sort(function(a, b){
+        var ka = a.isKey && !cannotBeKey(a) ? 0 : 1, kb = b.isKey && !cannotBeKey(b) ? 0 : 1;
+        if (ka !== kb) return ka - kb;
+        if (ka === 0) return idx[a.id] - idx[b.id];
+        return (dist(a) - dist(b)) || (idx[a.id] - idx[b.id]);
+      });
+    }
+    own.forEach(function(a){ t.columns = t.columns.concat(columnsForAttr(a)); });
     tableByEntityId[e.id] = t;
     logical.nodes.push(t);
   });
@@ -9580,6 +9656,7 @@ function physicalSqlFromDictionary(rows){
   return generateSqlFromLogicalModel({ nodes: tables });
 }
 function generateMode(target){
+  var alignAfterGenerate = false;
   if (target === "dictionary"){
     // Estando no Modelo Físico, o dicionário novo sai do SQL que está na tela (sem mexer no modelo lógico).
     var dictSrc = physicalActive ? parseSqlToLogicalModel(physicalSql, logicalModel, state && state.projectName) : null;
@@ -9615,12 +9692,13 @@ function generateMode(target){
       goToMode(target, true);
       return;
     }
-    var sqlEdits = physicalActive ? parsePhysicalSqlColumnEdits(physicalSql) : null;
+    // Pedido do usuário: o modelo lógico anterior é descartado e o novo nasce do zero a partir do conceitual,
+    // com as colunas na mesma ordem em que os atributos foram criados em cada entidade.
     logicalModel = convertConceptualToLogical(conceptualModel);
-    preserveLogicalColumnEditsAcrossRegeneration(previousLogicalModel, logicalModel, sqlEdits);
     showToast(physicalActive
       ? "O SQL do Modelo Físico não tem nenhum CREATE TABLE reconhecível — o modelo lógico foi gerado a partir do diagrama conceitual."
-      : "Modelo lógico gerado a partir do diagrama conceitual atual (tipo de dado e restrições já ajustados foram preservados quando a tabela/coluna correspondente ainda existe).");
+      : "Modelo lógico gerado a partir do diagrama conceitual atual (o modelo lógico anterior foi substituído).");
+    alignAfterGenerate = !physicalActive;
   } else if (target === "conceptual"){
     conceptualModel = convertLogicalToConceptual(logicalModel);
     // Pedido do usuário: o conceitual recém-gerado já nasce com alinhamento horizontal (como Ctrl+AH).
@@ -9640,6 +9718,11 @@ function generateMode(target){
     scheduleAutosave();
   }
   goToMode(target, true);
+  // Pedido do usuário: depois de gerar o modelo lógico a partir do conceitual, acionar o Ctrl+L (alinhar + ajustar à tela).
+  if (alignAfterGenerate){
+    selectedNodeIds = new Set(); selectedEdgeIds = new Set();
+    layoutKeepingDirections(); fitToContent(); render();
+  }
 }
 /* ---------- menu do seletor de modelo (Modelo Conceitual / Lógico / Físico) ---------- */
 // Pedido do usuário: trocar os nomes "Modelagem Conceitual"/"Modelagem Lógica" para "Modelo
