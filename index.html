@@ -151,14 +151,15 @@
     cursor:pointer;
   }
   .brand .tag{ font-size:11.5px; color:var(--ink-soft); }
+  /* Pedido do usuário: o seletor de modelo tem a mesma aparência dos botões do cabeçalho (Projeto, Modo escuro...). */
   .mode-menu-btn{
-    display:inline-flex; align-items:center; gap:5px;
-    font-size:11.5px; color:var(--ink-soft); background:transparent;
-    border:1px solid transparent; border-radius:5px; padding:3px 4px; cursor:pointer;
+    display:inline-flex; align-items:center; gap:6px;
+    background:var(--surface-2); border:1px solid var(--border); border-radius:7px;
+    padding:7px 11px; font-size:13px; font-weight:500; color:var(--ink); cursor:pointer;
   }
-  .mode-menu-btn:hover{ border-color:var(--border); background:var(--surface-2); }
+  .mode-menu-btn:hover{ background:var(--border-soft); }
   .mode-menu-btn:focus{ outline:none; border-color:var(--select); }
-  .mode-menu-btn .dl-menu-caret{ color:var(--ink-soft); }
+  .mode-menu-btn .dl-menu-caret{ color:currentColor; }
   header input#projectName{
     background:transparent; border:1px solid transparent; border-radius:6px;
     padding:5px 8px; font-family:var(--font-display); font-weight:600; font-size:15px;
@@ -167,6 +168,12 @@
   header input#projectName:hover{ border-color:var(--border); }
   header input#projectName:focus{ outline:none; border-color:var(--select); background:var(--surface-2); }
   .spacer{ flex:1; min-width:8px; }
+  .autosave-note.toolbar-save-note{ flex-shrink:0; padding:0 12px 10px; white-space:normal; line-height:1.3; }
+  /* Pedido do usuário: nome do projeto centralizado na linha do cabeçalho (em telas largas; nas estreitas segue o fluxo normal). */
+  @media (min-width: 1100px){
+    header{ position:relative; }
+    header input#projectName{ position:absolute; left:50%; transform:translateX(-50%); text-align:center; }
+  }
   .autosave-note{ font-size:11.5px; color:var(--ink-soft); font-family:var(--font-mono); white-space:nowrap; }
   /* No desktop este agrupamento não existe visualmente -- os botões dentro dele continuam
      participando do layout flex do <header> como se estivessem soltos ali, exatamente como
@@ -186,6 +193,7 @@
      não caber na tela no celular): ver .dl-menu-panel e o botão "Voltar" (.dl-menu-back). */
   .dl-menu-wrap{ position:relative; }
   .dl-menu-caret{ width:10px; height:6px; flex-shrink:0; }
+  #projMenu{ left:0; right:auto; } /* Projeto agora fica à esquerda: o painel abre para a direita do botão */
   .dl-menu{
     position:absolute; top:calc(100% + 6px); right:0; z-index:250;
     background:var(--surface); border:1px solid var(--border); border-radius:9px;
@@ -262,7 +270,7 @@
   main{ flex:1; display:flex; min-height:0; }
 
   aside.toolbar{
-    width:var(--toolbar-w, 220px); flex-shrink:0; background:var(--surface);
+    width:var(--toolbar-w, 250px); flex-shrink:0; background:var(--surface);
     border-right:1px solid var(--border);
     display:flex; flex-direction:column; min-height:0;
     transition:width .18s ease;
@@ -283,7 +291,7 @@
      ou selecionar um elemento no quadro a traz de volta (o :hover cobre o mouse; o JS remove a
      classe "collapsed" ao haver seleção). */
   aside.toolbar.collapsed{ width:14px; }
-  aside.toolbar.collapsed:hover{ width:var(--toolbar-w, 220px); }
+  aside.toolbar.collapsed:hover{ width:var(--toolbar-w, 250px); }
   .toolbar-inner{
     flex:1; min-height:0; overflow-y:auto;
     padding:14px 12px 24px; display:flex; flex-direction:column; gap:16px;
@@ -904,7 +912,29 @@
          <select> tinha ao lado do nome do app. O conteúdo do painel (#modeMenuPanel) é montado
          dinamicamente pelo JS (ver renderModeMenuPanel), já que os itens dependem da tela atual. -->
   </div>
-  <input id="projectName" type="text" value="" spellcheck="false">
+  <!-- Pedido do usuário: Projeto logo depois de "DER Fácil", e o seletor de modelo depois do Projeto. -->
+  <div class="dl-menu-wrap" id="projMenuWrap">
+    <button class="hbtn" id="btnProjMenu" aria-haspopup="true" aria-expanded="false">
+      Projeto
+      <svg class="dl-menu-caret" viewBox="0 0 10 6"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <div class="dl-menu" id="projMenu" hidden>
+      <div class="dl-menu-panel" id="projMenuMain">
+        <button class="dl-menu-item" id="projMenuNew">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="3" y="3" width="14" height="14" rx="2"/><path d="M10 7v6M7 10h6" stroke-linecap="round"/></svg>
+          <span><strong>Novo</strong><small>Começa um projeto em branco</small></span>
+        </button>
+        <button class="dl-menu-item" id="projMenuOpen">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 5.5a1 1 0 0 1 1-1h4.5l1.5 2H17a1 1 0 0 1 1 1v8.5a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5.5Z" stroke-linejoin="round"/></svg>
+          <span><strong>Abrir</strong><small>Carrega um projeto salvo (.json)</small></span>
+        </button>
+        <button class="dl-menu-item" id="projMenuSaveOpen">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M10 3v9M6.5 9L10 12.5 13.5 9" stroke-linecap="round" stroke-linejoin="round"/><path d="M3.5 13.5V16a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span><strong>Salvar</strong><small>Pede local e nome e salva o projeto (.json)</small></span>
+        </button>
+      </div>
+    </div>
+  </div>
   <div class="dl-menu-wrap mode-menu-wrap" id="modeMenuWrap">
       <button type="button" class="mode-menu-btn" id="btnModeMenu" aria-haspopup="true" aria-expanded="false" title="Alternar entre o modelo conceitual, o lógico e o físico (SQL)">
         <span id="modeMenuLabel">Modelo Conceitual</span>
@@ -914,6 +944,7 @@
         <div class="dl-menu-panel" id="modeMenuPanel"></div>
       </div>
     </div>
+  <input id="projectName" type="text" value="" spellcheck="false">
   <!-- Duas faixas elásticas iguais (flex:1) em volta da mensagem de autosave dividem igualmente
        o espaço livre entre o campo de nome do projeto e os botões à direita, centralizando a
        mensagem nesse espaço -- em vez de position:absolute, que ficaria sobreposta ao campo de
@@ -921,36 +952,12 @@
        880px, ver media query). Continua no fluxo normal do flex, então quando não há espaço
        sobrando as duas faixas simplesmente encolhem a zero, sem sobrepor nada. -->
   <div class="spacer"></div>
-  <span class="autosave-note" id="autosaveNote"></span>
-  <div class="spacer"></div>
   <!-- No desktop este agrupamento é invisível (display:contents -- ver regra ".header-actions"
        mais acima no bloco de estilos), então os botões continuam soltos na mesma linha do cabeçalho,
        exatamente como antes. No celular ele vira uma faixa própria, colocada sozinha numa
        segunda linha (com rolagem horizontal caso não caibam todos de uma vez, em vez de
        quebrar para uma terceira linha) -- ver a media query em @media (max-width: 880px). -->
   <div class="header-actions" id="headerActions">
-    <div class="dl-menu-wrap" id="projMenuWrap">
-      <button class="hbtn" id="btnProjMenu" aria-haspopup="true" aria-expanded="false">
-        Projeto
-        <svg class="dl-menu-caret" viewBox="0 0 10 6"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      </button>
-      <div class="dl-menu" id="projMenu" hidden>
-        <div class="dl-menu-panel" id="projMenuMain">
-          <button class="dl-menu-item" id="projMenuNew">
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="3" y="3" width="14" height="14" rx="2"/><path d="M10 7v6M7 10h6" stroke-linecap="round"/></svg>
-            <span><strong>Novo</strong><small>Começa um projeto em branco</small></span>
-          </button>
-          <button class="dl-menu-item" id="projMenuOpen">
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 5.5a1 1 0 0 1 1-1h4.5l1.5 2H17a1 1 0 0 1 1 1v8.5a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5.5Z" stroke-linejoin="round"/></svg>
-            <span><strong>Abrir</strong><small>Carrega um projeto salvo (.json)</small></span>
-          </button>
-          <button class="dl-menu-item" id="projMenuSaveOpen">
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M10 3v9M6.5 9L10 12.5 13.5 9" stroke-linecap="round" stroke-linejoin="round"/><path d="M3.5 13.5V16a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <span><strong>Salvar</strong><small>Pede local e nome e salva o projeto (.json)</small></span>
-          </button>
-        </div>
-      </div>
-    </div>
     <button class="hbtn" id="btnTheme" title="Mudar para o modo escuro">
       <svg viewBox="0 0 20 20"><path fill="none" stroke="currentColor" stroke-width="1.5" d="M16.5 12.4A7 7 0 0 1 7.6 3.5a7 7 0 1 0 8.9 8.9Z"/></svg>
       Modo escuro
@@ -1127,6 +1134,8 @@
      <input type="checkbox" id="toolbarPinChk" checked>
      Fixar
    </label>
+   <!-- Pedido do usuário: a mensagem "salvo neste navegador" fica no fim da barra lateral esquerda. -->
+   <div class="autosave-note toolbar-save-note" id="autosaveNote"></div>
    <div class="toolbar-resizer" id="toolbarResizer" title="Arraste para ajustar a largura da barra (duplo clique volta ao tamanho padrão)"></div>
   </aside>
 
@@ -1430,7 +1439,7 @@ var toolbarWrapEl = document.getElementById("toolbarWrap");
 var toolbarPinChk = document.getElementById("toolbarPinChk");
 var toolbarPinned = true;
 // Largura padrão 220 px: "Sobre" e "F1 - Ajuda" ficam lado a lado mesmo com fontes mais largas.
-var TOOLBAR_W_DEFAULT = 220, TOOLBAR_W_OLD_DEFAULT = 190, TOOLBAR_W_MIN = 150, TOOLBAR_W_MAX = 420;
+var TOOLBAR_W_DEFAULT = 250, TOOLBAR_W_OLD_DEFAULT = 190, TOOLBAR_W_OLD_DEFAULT2 = 220, TOOLBAR_W_MIN = 150, TOOLBAR_W_MAX = 420;
 var toolbarWidth = TOOLBAR_W_DEFAULT;   // largura da barra esquerda ajustada com o mouse (ver initToolbarResizer)
 var toastWrap = document.getElementById("toastWrap");
 var projectNameInput = document.getElementById("projectName");
@@ -1470,7 +1479,7 @@ function loadPrefs(){
     if (p && typeof p.panelPinned === "boolean") panelPinned = p.panelPinned;
     if (p && typeof p.toolbarPinned === "boolean") toolbarPinned = p.toolbarPinned;
     // Quem ainda tinha a largura padrão antiga (190) salva passa a usar a nova; larguras ajustadas à mão ficam.
-    if (p && isFinite(Number(p.toolbarWidth)) && Number(p.toolbarWidth) !== TOOLBAR_W_OLD_DEFAULT) toolbarWidth = clamp(Math.round(Number(p.toolbarWidth)), TOOLBAR_W_MIN, TOOLBAR_W_MAX);
+    if (p && isFinite(Number(p.toolbarWidth)) && Number(p.toolbarWidth) !== TOOLBAR_W_OLD_DEFAULT && Number(p.toolbarWidth) !== TOOLBAR_W_OLD_DEFAULT2) toolbarWidth = clamp(Math.round(Number(p.toolbarWidth)), TOOLBAR_W_MIN, TOOLBAR_W_MAX);
   } catch (err){ /* ignora preferências corrompidas e usa os padrões */ }
 }
 
@@ -1833,7 +1842,7 @@ function removeConstraint(name){
 }
 
 // Folga do retângulo da entidade associativa ao redor do losango.
-var ASSOC_PAD_W = 22, ASSOC_PAD_H = 16;
+var ASSOC_PAD_W = 22, ASSOC_PAD_H = 16, ASSOC_NAME_H = 13; // ASSOC_NAME_H: faixa extra no topo do retângulo para o nome da ENTIDADE
 var DIMS = {
   entity:       { minW:120, h:52, pad:34 },
   relationship: { minW:118, h:74, pad:50 },
@@ -2142,6 +2151,7 @@ function getEdge(id){
 // retângulo). Com o "Conectar", clicar no LOSANGO a liga como relacionamento (a entidades) e clicar no
 // retângulo (fora do losango) a liga como ENTIDADE (a relacionamentos, a outras entidades via um novo
 // relacionamento, ou a generalizações). Atributos sempre ficam no retângulo.
+var assocPressedPart = {}; // id da associativa -> "relationship" | "entity" (última parte clicada)
 function pointInAssocDiamond(node, dims, pt){
   var hw = (dims.innerW || dims.w) / 2, hh = (dims.innerH || dims.h) / 2;
   return Math.abs(pt.x - node.x) / hw + Math.abs(pt.y - node.y) / hh <= 1;
@@ -2603,7 +2613,13 @@ function computeDims(node){
   var tw = measureTextWidth(node.name);
   var w = Math.max(d.minW, Math.ceil(tw) + d.pad);
   // Entidade associativa: o retângulo envolve o losango (que mantém o tamanho de um relacionamento).
-  if (node.type === "relationship" && node.associative) return { w:w + ASSOC_PAD_W, h:d.h + ASSOC_PAD_H, innerW:w, innerH:d.h };
+  if (node.type === "relationship" && node.associative){
+    // Entidade associativa: o nome do RELACIONAMENTO fica no losango; o nome da ENTIDADE (entityName) fica numa faixa no
+    // topo do retângulo. O losango continua centralizado no retângulo (faixa de mesma altura embaixo).
+    var en = (node.entityName || "").trim();
+    var boxW = Math.max(w + ASSOC_PAD_W, en ? Math.ceil(measureTextWidth(en)) + 20 : 0);
+    return { w:boxW, h:d.h + ASSOC_PAD_H + ASSOC_NAME_H * 2, innerW:w, innerH:d.h, hasEntityName:!!en };
+  }
   return { w:w, h:d.h };
 }
 // Tipo completo de uma coluna: o tipo base (cadastrado em "Gerenciar tipos", com sua quantidade
@@ -3730,6 +3746,11 @@ function renderNode(node, dims){
     // Entidade associativa: retângulo de entidade com o losango do relacionamento dentro.
     g.appendChild(svgEl("rect", { class:"shape-entity assoc-box", x:node.x-dims.w/2, y:node.y-dims.h/2, width:dims.w, height:dims.h, rx:5 }));
     g.appendChild(svgEl("polygon", { class:"shape-relationship", points: diamondPoints(node.x, node.y, dims.innerW, dims.innerH) }));
+    if (dims.hasEntityName){
+      var etxt = svgEl("text", { class:"node-label entity-label", x:node.x, y:node.y - dims.h/2 + ASSOC_NAME_H/2 + 5 });
+      etxt.textContent = (node.entityName || "").trim();
+      g.appendChild(etxt);
+    }
   } else if (node.type === "relationship"){
     g.appendChild(svgEl("polygon", { class:"shape-relationship", points: diamondPoints(node.x, node.y, dims.w, dims.h) }));
     if (node.identifying){
@@ -3949,6 +3970,11 @@ function constrainTo45(nbrs, t, stepDeg){
 function attachNodeHandlers(g, node){
   g.addEventListener("pointerdown", function(e){
     e.stopPropagation();
+    // Entidade associativa: guarda qual parte foi clicada (losango = relacionamento; retângulo = entidade) para saber
+    // a quem pertence o nome digitado em seguida.
+    if (node.type === "relationship" && node.associative){
+      assocPressedPart[node.id] = pointInAssocDiamond(node, computeDims(node), screenToSvg(e.clientX, e.clientY)) ? "relationship" : "entity";
+    }
     if (pendingAdd){
       // Clicar exatamente EM CIMA de um nó existente nunca chega ao handler de clique do palco
       // (o stopPropagation logo acima impede isso) — por isso soltar o triângulo de Generalização
@@ -6542,10 +6568,11 @@ document.addEventListener("keydown", function(e){
     var typedNode = getNode(Array.from(selectedNodeIds)[0]);
     if (typedNode && typedNode.type !== "note"){
       e.preventDefault();
-      typedNode.name = e.key;
+      var typedEntityPart = typedNode.type === "relationship" && typedNode.associative && assocPressedPart[typedNode.id] === "entity";
+      if (typedEntityPart) typedNode.entityName = e.key; else typedNode.name = e.key;
       realignAttributesAfterRename(typedNode);
       render();
-      var nameFieldId = typedNode.type === "table" ? "pf-table-name" : "pf-name";
+      var nameFieldId = typedNode.type === "table" ? "pf-table-name" : (typedEntityPart ? "pf-entity-name" : "pf-name");
       var nameField = document.getElementById(nameFieldId);
       if (nameField){
         nameField.focus();
@@ -7212,7 +7239,9 @@ function updatePanel(){
     var html = "";
     var kindLabel = { entity:"Entidade", relationship:"Relacionamento", attribute:"Atributo", generalization:"Generalização" }[n.type];
     html += '<h3>' + escapeHtml(n.name || "(sem nome)") + '</h3><div class="kind">' + kindLabel + '</div>';
-    html += '<div class="field"><label for="pf-name">Nome</label><input type="text" id="pf-name" value="' + escapeHtml(n.name) + '"></div>';
+    var isAssoc = n.type === "relationship" && n.associative;
+    html += '<div class="field"><label for="pf-name">' + (isAssoc ? 'Nome do relacionamento (losango)' : 'Nome') + '</label><input type="text" id="pf-name" value="' + escapeHtml(n.name) + '"></div>';
+    if (isAssoc) html += '<div class="field"><label for="pf-entity-name">Nome da entidade (retângulo)</label><input type="text" id="pf-entity-name" value="' + escapeHtml(n.entityName || "") + '"></div>';
 
     if (n.type === "entity"){
       html += '<label class="checkline"><input type="checkbox" id="pf-weak" ' + (n.weak ? "checked" : "") + '> Entidade fraca</label>';
@@ -7236,6 +7265,8 @@ function updatePanel(){
     html += '<button class="danger-btn" id="pf-delete">Excluir elemento</button>';
     panelEl.innerHTML = html;
 
+    var pfEn = document.getElementById("pf-entity-name");
+    if (pfEn) pfEn.addEventListener("input", function(e){ n.entityName = e.target.value; render(); var f = document.getElementById("pf-entity-name"); f.focus(); f.setSelectionRange(e.target.selectionStart, e.target.selectionEnd); });
     document.getElementById("pf-name").addEventListener("input", function(e){ n.name = e.target.value; realignAttributesAfterRename(n); render(); document.getElementById("pf-name").focus(); document.getElementById("pf-name").setSelectionRange(e.target.selectionStart, e.target.selectionEnd); });
     if (n.type === "entity") document.getElementById("pf-weak").addEventListener("change", function(e){ n.weak = e.target.checked; render(); });
     if (n.type === "attribute"){
@@ -7449,7 +7480,7 @@ function normalizeLoadedState(parsed){
   var s = freshState(parsed.projectName || "Modelo Conceitual");
   s.nodes = parsed.nodes.map(function(n){
     var base = Object.assign({
-      id: n.id || uid("nd"), type:n.type, name:n.name || "", x:Number(n.x)||0, y:Number(n.y)||0,
+      id: n.id || uid("nd"), type:n.type, name:n.name || "", entityName: n.entityName ? String(n.entityName) : undefined, x:Number(n.x)||0, y:Number(n.y)||0,
       weak: !!n.weak, identifying: !!n.identifying, associative: !!n.associative, attrKind: n.attrKind || "simple",
       isKey: !!n.isKey, coverage: n.coverage || "partial", overlap: n.overlap || "disjoint",
       noteW: isFinite(Number(n.noteW)) && n.noteW ? Number(n.noteW) : null,
@@ -7898,7 +7929,7 @@ function convertConceptualToLogical(conceptual){
       var nTables = parts.map(function(pt){ return tableByEntityId[pt.entity.id]; });
       if (nTables.some(function(t){ return !t || !t.columns.some(function(c){ return c.pk; }); })) return;
       var nName = nTables.map(function(t){ return t.name; }).join("_");
-      if (r.associative && (r.name || "").trim()) nName = r.name.trim();
+      if (r.associative && (r.entityName || r.name || "").trim()) nName = (r.entityName || r.name).trim();
       if (usedJunctionNames[nName]){
         var nBase = nName + "_" + (r.name || "Rel"), nTry = nBase, nK = 2;
         while (usedJunctionNames[nTry]){ nTry = nBase + nK; nK++; }
@@ -7950,7 +7981,7 @@ function convertConceptualToLogical(conceptual){
       // para diferenciar, em vez de gerar duas tabelas com o mesmo nome.
       var junctionName = tableA.name + "_" + tableB.name;
       // Entidade associativa: a tabela leva o nome da própria entidade associativa.
-      if (r.associative && (r.name || "").trim()) junctionName = r.name.trim();
+      if (r.associative && (r.entityName || r.name || "").trim()) junctionName = (r.entityName || r.name).trim();
       if (usedJunctionNames[junctionName]){
         var jBase = junctionName + "_" + (r.name || "Rel"), jTry = jBase, jN = 2;
         while (usedJunctionNames[jTry]){ jTry = jBase + jN; jN++; }
