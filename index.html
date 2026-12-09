@@ -7770,6 +7770,14 @@ function convertConceptualToLogical(conceptual){
     if (dbms === "SQL Server" && nameWords(attrNode.name).indexOf("cep") !== -1){
       return [{ name: slugColumnName(attrNode.name), dataType:"CHAR", dataSize:"8", pk: isPkAttr, fk:false, fkTable:null, fkColumn:null }];
     }
+    // Quantidade/peso: palavra quantidade, qtd ou peso -> INT (as regras anteriores têm prioridade).
+    if (dbms === "SQL Server" && nameHasAnyWord(attrNode.name, ["quantidade", "qtd", "peso"])){
+      return [{ name: slugColumnName(attrNode.name), dataType:"INT", dataSize:"", pk: isPkAttr, fk:false, fkTable:null, fkColumn:null }];
+    }
+    // Altura/nota/média/percentual: palavra altura, nota, media ou percentual -> DECIMAL(4,1).
+    if (dbms === "SQL Server" && nameHasAnyWord(attrNode.name, ["altura", "nota", "media", "percentual"])){
+      return [{ name: slugColumnName(attrNode.name), dataType:"DECIMAL", dataSize:"4", dataDecimals:"1", pk: isPkAttr, fk:false, fkTable:null, fkColumn:null }];
+    }
     return [{ name: slugColumnName(attrNode.name), dataType:"VARCHAR", dataSize:"50", pk: isPkAttr, fk:false, fkTable:null, fkColumn:null }];
   }
 
@@ -8162,6 +8170,10 @@ function preserveLogicalColumnEditsAcrossRegeneration(oldLogical, newLogical, sq
 function nameWords(name){
   var raw = String(name || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   return raw.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase().split(/[^a-z0-9]+/);
+}
+// O nome tem alguma destas palavras (singular ou plural simples: "notas", "quantidades")?
+function nameHasAnyWord(name, list){
+  return nameWords(name).some(function(w){ return list.indexOf(w) !== -1 || (w.length > 3 && w.charAt(w.length - 1) === "s" && list.indexOf(w.slice(0, -1)) !== -1); });
 }
 function isIntegerKeyName(name){
   return nameWords(name).some(function(w){ return w === "cd" || w === "codigo" || w === "id" || w === "numero" || w === "nr"; });
