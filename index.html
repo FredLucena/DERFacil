@@ -326,7 +326,7 @@
   .tbtn:hover{ background:var(--surface-2); }
   .tbtn.active{ background:var(--accent-fill); border-color:var(--accent-ink); color:var(--accent-ink); }
   .tbtn svg{ width:20px; height:20px; flex-shrink:0; }
-  .tbtn .ic-stroke{ stroke:var(--ink-soft); fill:none; }
+  .tbtn .ic-stroke, .sbtn .ic-stroke{ stroke:var(--ink-soft); fill:none; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round; }
   .tbtn.active .ic-stroke{ stroke:var(--accent-ink); }
   hr.tdiv{ border:none; border-top:1px solid var(--border-soft); margin:2px 0; }
   .grid-angle-row{ display:flex; align-items:flex-end; gap:4px; padding-right:4px; }
@@ -498,6 +498,27 @@
   .action-btn:hover{ filter:brightness(0.97); }
   .hint{ font-size:11.5px; color:var(--ink-soft); margin-top:4px; line-height:1.4; }
 
+  /* Barra de status fixa no rodapé */
+  .status-bar{
+    flex-shrink:0; display:grid; grid-template-columns:1fr auto 1fr; align-items:center; gap:8px;
+    height:34px; padding:0 10px; background:var(--surface); border-top:1px solid var(--border); z-index:20;
+  }
+  .sb-left{ display:flex; gap:4px; justify-content:flex-start; }
+  .sb-center{ text-align:center; min-width:0; }
+  .sb-right{ display:flex; justify-content:flex-end; align-items:center; gap:10px; }
+  .sbtn{
+    display:inline-flex; align-items:center; gap:5px; height:26px; padding:0 9px; background:transparent;
+    border:1px solid transparent; border-radius:6px; font-size:12.5px; color:var(--ink); cursor:pointer; white-space:nowrap;
+  }
+  .sbtn:hover{ background:var(--surface-2); border-color:var(--border); }
+  .sbtn svg{ width:15px; height:15px; flex-shrink:0; }
+  .status-bar .zoom-ctl{ position:static; flex-direction:row; border:none; box-shadow:none; background:transparent; gap:2px; overflow:visible; }
+  .status-bar .zoom-ctl button{ width:30px; height:26px; padding:0; justify-content:center; font-size:16px; border:1px solid transparent; border-bottom:1px solid transparent; }
+  .status-bar .zoom-ctl button:hover{ background:var(--surface-2); border-color:var(--border); }
+  .status-bar .zoom-ctl[hidden]{ display:none; }
+  .status-bar .zoom-ctl{ align-items:center; }
+  #zoomSlider{ width:130px; height:4px; margin:0 6px; accent-color:var(--select, #2b6cb0); cursor:pointer; }
+  @media (max-width:880px){ .status-bar{ grid-template-columns:auto 1fr auto; } .sb-center{ display:none; } }
   .zoom-ctl{
     position:absolute; right:16px; bottom:16px; display:flex; flex-direction:column;
     background:var(--surface); border:1px solid var(--border); border-radius:9px;
@@ -534,6 +555,7 @@
   .dict-table th:not(.dict-act){ font-weight:700; background:#d9d9d9; background:color-mix(in srgb, var(--ink) 16%, var(--surface)); }
   .dict-table td[contenteditable]:focus{ outline:2px solid var(--select, #2b6cb0); outline-offset:-2px; background:var(--bg); }
   .dict-table .dict-act{ border:none; width:28px; padding:0 0 0 6px; background:transparent; }
+  .dict-act, .dict-row-add, .dict-del{ user-select:none; -webkit-user-select:none; }
   .dict-del{ border:none; background:transparent; color:var(--ink-soft); font-size:16px; cursor:pointer; line-height:1; }
   .dict-del:hover{ color:#b42318; }
   .dict-table{ table-layout:fixed; }
@@ -1116,26 +1138,11 @@
       </div>
       </div>
     </div>
-    <hr class="tdiv">
-    <div class="tgroup about-help-row">
-      <button class="tbtn" id="btnAbout" title="Sobre o DER Fácil">
-        <svg viewBox="0 0 20 20"><circle class="ic-stroke" cx="10" cy="10" r="8"/><line class="ic-stroke" x1="10" y1="9" x2="10" y2="14.2"/><circle cx="10" cy="6" r="1.15" fill="currentColor" stroke="none"/></svg>
-        Sobre
-      </button>
-      <!-- Pedido do usuário: botão "F1 - Ajuda" ao lado direito de "Sobre" (mesma linha, ver
-           .about-help-row) -- abre a mesma tela de atalhos da tecla F1 (showShortcutsHelp). -->
-      <button class="tbtn" id="btnHelp" title="Teclas de atalho (F1)">
-        <svg viewBox="0 0 20 20"><rect class="ic-stroke" x="1.5" y="4.5" width="17" height="11" rx="2"/><line class="ic-stroke" x1="5" y1="8" x2="6" y2="8"/><line class="ic-stroke" x1="9" y1="8" x2="11" y2="8"/><line class="ic-stroke" x1="14" y1="8" x2="15" y2="8"/><line class="ic-stroke" x1="6" y1="12" x2="14" y2="12"/></svg>
-        F1 - Ajuda
-      </button>
-    </div>
    </div>
    <label class="toolbar-pin-row" title="Desmarcada, esta barra se recolhe sozinha e volta a aparecer ao encostar o mouse nela ou selecionar um elemento no quadro.">
      <input type="checkbox" id="toolbarPinChk" checked>
      Fixar
    </label>
-   <!-- Pedido do usuário: a mensagem "salvo neste navegador" fica no fim da barra lateral esquerda. -->
-   <div class="autosave-note toolbar-save-note" id="autosaveNote"></div>
    <div class="toolbar-resizer" id="toolbarResizer" title="Arraste para ajustar a largura da barra (duplo clique volta ao tamanho padrão)"></div>
   </aside>
 
@@ -1151,11 +1158,6 @@
       <g id="nodesGroup"></g>
       <rect id="marqueeRect" x="0" y="0" width="0" height="0" fill="rgba(43,108,176,0.12)" stroke="var(--select)" stroke-width="1.2" stroke-dasharray="4 3" pointer-events="none" visibility="hidden"></rect>
     </svg>
-    <div class="zoom-ctl" id="zoomCtl">
-      <button id="zoomIn" title="Aproximar">+</button>
-      <button id="zoomOut" title="Afastar">−</button>
-      <button id="zoomFit" title="Ajustar à tela (Ctrl+AJ)">⤢</button>
-    </div>
     <!-- Pedido do usuário: ao escolher "Modelo Físico" no seletor do topo, gera o código SQL a
          partir das definições do Modelo Lógico (tabelas, colunas, tipos, PK/FK e restrições por
          coluna) -- ver generateSqlFromLogicalModel/renderPhysicalSql. Fica no lugar do quadro
@@ -1189,6 +1191,29 @@
     <div class="credit-row">Desenvolvido por <a href="https://www.fredlucena.com.br" target="_blank" rel="author noopener">Prof. Fred Lucena</a></div>
   </aside>
 </main>
+<!-- Pedido do usuário: barra fixa na parte inferior -- Sobre e F1 - Ajuda à esquerda, a mensagem de salvamento no
+     centro e o zoom (− + e ajustar à tela) à direita. -->
+<footer class="status-bar" id="statusBar">
+  <div class="sb-left">
+      <button class="sbtn" id="btnHelp" title="Teclas de atalho (F1)">
+        <svg viewBox="0 0 20 20"><rect class="ic-stroke" x="1.5" y="4.5" width="17" height="11" rx="2"/><line class="ic-stroke" x1="5" y1="8" x2="6" y2="8"/><line class="ic-stroke" x1="9" y1="8" x2="11" y2="8"/><line class="ic-stroke" x1="14" y1="8" x2="15" y2="8"/><line class="ic-stroke" x1="6" y1="12" x2="14" y2="12"/></svg>
+        F1 - Ajuda
+      </button>
+  </div>
+  <div class="sb-center"><span class="autosave-note" id="autosaveNote"></span></div>
+  <div class="sb-right">
+    <div class="zoom-ctl" id="zoomCtl">
+      <button class="sbtn sbtn-z" id="zoomOut" title="Afastar">−</button>
+      <input type="range" id="zoomSlider" min="0" max="100" step="0.5" value="50" title="Zoom" aria-label="Zoom">
+      <button class="sbtn sbtn-z" id="zoomIn" title="Aproximar">+</button>
+      <button class="sbtn sbtn-z" id="zoomFit" title="Ajustar à tela (Ctrl+AJ)">⤢</button>
+    </div>
+    <button class="sbtn" id="btnAbout" title="Sobre o DER Fácil">
+      <svg viewBox="0 0 20 20"><circle class="ic-stroke" cx="10" cy="10" r="8"/><line class="ic-stroke" x1="10" y1="9" x2="10" y2="14.2"/><circle cx="10" cy="6" r="1.15" fill="currentColor" stroke="none"/></svg>
+      Sobre
+      </button>
+  </div>
+</footer>
 
 <script>
 (function(){
@@ -3149,8 +3174,18 @@ function edgeTopBottomPointAtX(node, dims, x, towardY, other){
   return { x: x, y: top ? node.y - dims.h / 2 : node.y + dims.h / 2 };
 }
 /* ---------- viewBox / pan / zoom ---------- */
+// Controle deslizante de zoom (barra inferior): escala logarítmica entre a largura de visão mínima e a máxima
+// (esquerda = afastado, direita = aproximado), igual aos limites de zoomBy.
+var ZOOM_W_MIN = 260, ZOOM_W_MAX = 6000;
+function zoomSliderFromView(){
+  var sl = document.getElementById("zoomSlider");
+  if (!sl) return;
+  var t = (Math.log(ZOOM_W_MAX) - Math.log(clamp(view.w, ZOOM_W_MIN, ZOOM_W_MAX))) / (Math.log(ZOOM_W_MAX) - Math.log(ZOOM_W_MIN));
+  sl.value = String(Math.round(t * 1000) / 10);
+}
 function applyViewBox(){
   stageEl.setAttribute("viewBox", view.x + " " + view.y + " " + view.w + " " + view.h);
+  zoomSliderFromView();
   scheduleSaveView();
 }
 // Pedido do usuário: ao reabrir o DER Fácil, a tela volta com o mesmo zoom/posição de antes.
@@ -6023,6 +6058,11 @@ stageEl.addEventListener("wheel", function(e){
 document.getElementById("zoomIn").addEventListener("click", function(){ zoomBy(0.82); });
 document.getElementById("zoomOut").addEventListener("click", function(){ zoomBy(1.22); });
 document.getElementById("zoomFit").addEventListener("click", fitToContent);
+document.getElementById("zoomSlider").addEventListener("input", function(e){
+  var t = Number(e.target.value) / 100;
+  var targetW = Math.exp(Math.log(ZOOM_W_MAX) - t * (Math.log(ZOOM_W_MAX) - Math.log(ZOOM_W_MIN)));
+  zoomBy(targetW / view.w);
+});
 
 /* ---------- toolbar: adicionar / conectar / excluir ---------- */
 // Pedido do usuário: DOIS CLIQUES num botão de objeto adicionam o objeto automaticamente, no centro da
@@ -6421,6 +6461,21 @@ document.addEventListener("keydown", function(e){
   // digitados para apagar um caractere dentro do texto acabavam excluindo a anotação inteira
   // (já que ela fica selecionada enquanto seu painel de edição está aberto).
   var inField = tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA" || (ae && ae.isContentEditable);
+  // Pedido do usuário: no Dicionário de Dados, Ctrl+A seleciona apenas as tabelas (não a página toda nem só o
+  // texto de uma célula), pronto para copiar com Ctrl+C.
+  if (dictActive && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key || "").toLowerCase() === "a"){
+    var dTables = document.querySelectorAll("#dictScroll table");
+    if (dTables.length){
+      e.preventDefault();
+      var dRange = document.createRange();
+      dRange.setStartBefore(dTables[0]);
+      dRange.setEndAfter(dTables[dTables.length - 1]);
+      var dSel = window.getSelection();
+      dSel.removeAllRanges();
+      dSel.addRange(dRange);
+      return;
+    }
+  }
   // Atalho de alinhamento de atributos: Ctrl+A começa a sequência (ver applyAttributeAlignCycleShortcut
   // e getAlignShortcutTarget, perto de alignEntityAttributes); se a tecla seguinte -- ainda com
   // Ctrl pressionado -- for E/D/C/B, ela é a segunda letra do atalho (ex.: Ctrl+A seguido de Ctrl+E
@@ -9574,10 +9629,30 @@ document.getElementById("btnCopyDict").addEventListener("click", function(){
   if (!m.length) return;
   var cell = function(v){ return /[\t\n"]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
   var text = dictionaryAsText(cell, "\t", "\n");
-  if (navigator.clipboard && navigator.clipboard.writeText){
-    navigator.clipboard.writeText(text).then(function(){ showToast("Dicionário copiado — cole no Word ou no Excel."); })
-      .catch(function(){ showToast("Não foi possível copiar automaticamente.", "warn"); });
-  } else showToast("Não foi possível copiar automaticamente.", "warn");
+  // Pedido do usuário: além do texto (colunas separadas por tabulação), copia a tabela em HTML com estilos
+  // embutidos (bordas pretas, cabeçalho cinza em negrito, texto centralizado, como na tela do dicionário) para o
+  // Word, PowerPoint e Excel colarem como tabela formatada. Programas sem suporte a HTML recebem o texto.
+  var esc = function(v){ return String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\r?\n/g, "<br>"); };
+  var tdStyle = 'border:1px solid #000000;padding:4px 6px;text-align:center;vertical-align:middle;font-family:Calibri,Arial,sans-serif;font-size:11pt;';
+  var html = dictionaryGroups().map(function(g){
+    var head = '<tr>' + DICT_HEADERS.map(function(h){ return '<th style="' + tdStyle + 'font-weight:bold;background:#d9d9d9;">' + esc(h) + '</th>'; }).join("") + '</tr>';
+    var body = dictionaryRows.slice(g.start, g.end + 1).map(function(r){
+      return '<tr>' + r.map(function(v){ return '<td style="' + tdStyle + '">' + esc(v) + '</td>'; }).join("") + '</tr>';
+    }).join("");
+    return '<table style="border-collapse:collapse;border:1px solid #000000;">' + head + body + '</table>';
+  }).join("<br>");
+  var done = function(){ showToast("Dicionário copiado — cole no Word, no PowerPoint ou no Excel."); };
+  var fail = function(){ showToast("Não foi possível copiar automaticamente.", "warn"); };
+  if (navigator.clipboard && window.ClipboardItem && navigator.clipboard.write){
+    navigator.clipboard.write([new ClipboardItem({
+      "text/html": new Blob(['<html><body>' + html + '</body></html>'], { type:"text/html" }),
+      "text/plain": new Blob([text], { type:"text/plain" })
+    })]).then(done).catch(function(){
+      if (navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done).catch(fail); else fail();
+    });
+  } else if (navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(done).catch(fail);
+  } else fail();
 });
 document.getElementById("btnCsvDict").addEventListener("click", function(){
   var m = dictionaryRows || [];
