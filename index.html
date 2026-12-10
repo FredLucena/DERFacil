@@ -516,7 +516,7 @@
   .status-bar .zoom-ctl button{ width:30px; height:26px; padding:0; justify-content:center; font-size:16px; border:1px solid transparent; border-bottom:1px solid transparent; }
   .status-bar .zoom-ctl button:hover{ background:var(--surface-2); border-color:var(--border); }
   .status-bar .zoom-ctl[hidden]{ display:none; }
-  .status-bar .zoom-ctl{ align-items:center; }
+  .status-bar .zoom-ctl{ align-items:center; margin-right:40px; }
   #zoomSlider{ width:130px; height:4px; margin:0 6px; accent-color:var(--select, #2b6cb0); cursor:pointer; }
   @media (max-width:880px){ .status-bar{ grid-template-columns:auto 1fr auto; } .sb-center{ display:none; } }
   .zoom-ctl{
@@ -1468,6 +1468,18 @@ var TOOLBAR_W_DEFAULT = 250, TOOLBAR_W_OLD_DEFAULT = 190, TOOLBAR_W_OLD_DEFAULT2
 var toolbarWidth = TOOLBAR_W_DEFAULT;   // largura da barra esquerda ajustada com o mouse (ver initToolbarResizer)
 var toastWrap = document.getElementById("toastWrap");
 var projectNameInput = document.getElementById("projectName");
+// O campo da barra superior mostra o NOME DO ARQUIVO com extensão: o nome real quando o projeto foi aberto ou salvo
+// como arquivo; senão, o nome que seria gerado ao baixar (derivado do nome do projeto).
+var currentFileName = null;
+function displayedFileName(){
+  return currentFileName || ((state && typeof projectFileBase === "function") ? projectFileBase() + ".json" : "");
+}
+function refreshFileLabel(){
+  var name = displayedFileName();
+  if (document.activeElement !== projectNameInput) projectNameInput.value = name;
+  projectNameInput.title = "Arquivo: " + name;
+  document.title = (name ? name + " — " : "") + "DER Fácil";
+}
 var autosaveNote = document.getElementById("autosaveNote");
 var dotgridEl = document.getElementById("dotgrid");
 var gridSizeInput = document.getElementById("gridSizeInput");
@@ -3093,7 +3105,7 @@ function renderPhysicalSql(){
   if (!out) return;
   out.value = physicalSql;
   out.placeholder = logicalModel
-    ? "Nenhum SQL gerado ainda — crie ao menos uma tabela na Modelagem Lógica para gerar o SQL automaticamente, ou escreva/cole o SQL aqui."
+    ? "Nenhum SQL gerado ainda — use \"Gerar Modelo Físico\" no menu de modelos para criar o SQL a partir do Modelo Lógico, ou escreva/cole o SQL aqui."
     : "Ainda não existe um modelo lógico — crie tabelas na Modelagem Lógica antes de gerar o SQL.";
 }
 
@@ -6432,12 +6444,7 @@ document.getElementById("gridSizeUp").addEventListener("click", function(){ setG
 // três telas já alcançáveis pelo seletor "Modelo Conceitual/Lógico/Físico" no cabeçalho, sem
 // gerar/regenerar nenhum modelo (equivalente a clicar um dos três itens BASE desse menu, nunca os
 // itens "Gerar Modelo X").
-var MODE_SHORTCUT_KEYS = { c: "conceptual", l: "logical", f: "physical" };
-var dictShortcutPending = null; // { timer } -- aguardando o segundo D após Ctrl+D (Ctrl+DD = Gerar Dicionário de Dados)
-function clearDictShortcutPending(){
-  if (dictShortcutPending && dictShortcutPending.timer) clearTimeout(dictShortcutPending.timer);
-  dictShortcutPending = null;
-}
+var MODE_SHORTCUT_KEYS = { c: "conceptual", l: "logical", f: "physical", d: "dictionary" };
 var modeShortcutPending = null; // { timer } -- enquanto se aguarda a segunda letra (C/L/F) após Ctrl+M
 function clearModeShortcutPending(){
   if (modeShortcutPending && modeShortcutPending.timer) clearTimeout(modeShortcutPending.timer);
@@ -6451,7 +6458,7 @@ function clearModeShortcutPending(){
 // elemento específico -- na visão Física a barra à direita já não aparece (ver applyModeUI), então
 // não há onde mostrá-la ali.
 function modeShortcutHintHtml(){
-  return '<p class="hint">Dica: use Ctrl+MC, Ctrl+ML ou Ctrl+MF (mantendo o Ctrl pressionado) para ir direto para o Modelo Conceitual, o Lógico ou o Físico, sem precisar abrir o menu no canto superior esquerdo.</p>';
+  return '<p class="hint">Dica: use Ctrl+MC, Ctrl+ML, Ctrl+MF ou Ctrl+MD (mantendo o Ctrl pressionado) para ir direto para o Modelo Conceitual, o Lógico ou o Físico, sem precisar abrir o menu no canto superior esquerdo.</p>';
 }
 
 document.addEventListener("keydown", function(e){
@@ -6467,12 +6474,32 @@ document.addEventListener("keydown", function(e){
     var dTables = document.querySelectorAll("#dictScroll table");
     if (dTables.length){
       e.preventDefault();
+      if (ae && ae.blur && ae.closest && ae.closest("#dictScroll")) ae.blur();   // sai da célula em edição, para o Delete valer para o dicionário
       var dRange = document.createRange();
       dRange.setStartBefore(dTables[0]);
       dRange.setEndAfter(dTables[dTables.length - 1]);
       var dSel = window.getSelection();
       dSel.removeAllRanges();
       dSel.addRange(dRange);
+      return;
+    }
+  }
+  // Pedido do usuário: com o Dicionário de Dados selecionado (Ctrl+A), a tecla Delete apaga o dicionário inteiro.
+  // Dentro de uma célula em edição (inField) o Delete continua apagando só o texto.
+  if (dictActive && !inField && (e.key === "Delete" || e.key === "Backspace") && dictionaryRows && dictionaryRows.length){
+    var delTables = document.querySelectorAll("#dictScroll table");
+    var delSel = window.getSelection();
+    var allSel = delTables.length && delSel && delSel.rangeCount && !delSel.isCollapsed &&
+      Array.prototype.every.call(delTables, function(t){ return delSel.containsNode(t, false); });
+    if (allSel){
+      e.preventDefault();
+      askConfirm("Apagar dicionário", "Apagar todo o Dicionário de Dados? Esta ação não pode ser desfeita.", "Apagar", true).then(function(ok){
+        if (!ok) return;
+        dictionaryRows = [];
+        scheduleAutosave();
+        renderDictionaryView();
+        showToast("Dicionário de Dados apagado.");
+      });
       return;
     }
   }
@@ -6494,8 +6521,6 @@ document.addEventListener("keydown", function(e){
   if (pendingAlignBefore && !isAlignShortcutFollowup) clearAlignShortcutPending();
   // Atalho de troca de tela (Ctrl+M + C/L/F): mesma lógica de "segunda tecla" acima, mas com seu
   // próprio estado (modeShortcutPending), independente do atalho de alinhamento.
-  var isDictFollowup = !!dictShortcutPending && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === "d" || e.key === "D");
-  if (dictShortcutPending && !isDictFollowup && e.key !== "Control" && e.key !== "Meta") clearDictShortcutPending();
   var pendingModeBefore = modeShortcutPending;
   var isModeShortcutFollowup = pendingModeBefore && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey &&
     MODE_SHORTCUT_KEYS.hasOwnProperty((e.key || "").toLowerCase());
@@ -6529,6 +6554,14 @@ document.addEventListener("keydown", function(e){
     else if (isFitFollowup){ selectedNodeIds = new Set(); selectedEdgeIds = new Set(); fitToContent(); render(); }
     else if (isLayoutFollowup) layoutWholeModel(alignKeyLc === "v");
     else applyAttributeAlignShortcut(alignFollowupNode, alignFollowupMode);
+  } else if (isModeShortcutFollowup){
+    // Segunda letra do atalho de troca de tela (Ctrl+M já tinha sido apertado antes) -- vai direto
+    // para o modelo pedido (goToMode, perto de switchMode/enterPhysicalView), sem esperar o prazo
+    // do atalho terminar.
+    e.preventDefault();
+    var modeFollowupTarget = MODE_SHORTCUT_KEYS[e.key.toLowerCase()];
+    clearModeShortcutPending();
+    goToMode(modeFollowupTarget);
   } else if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === "a" || e.key === "A") && !inField){
     // Pedido do usuário: "Com uma entidade selecionada, gostaria que as teclas de atalho tivessem a
     // seguinte correspondência: ctrl + ae (Alinha atributos a esquerda); ctrl + ad (Alinha atributos
@@ -6566,25 +6599,6 @@ document.addEventListener("keydown", function(e){
       // Pedido do usuário: após o Ctrl+L, acionar o Ctrl+J (ajustar à tela) e limpar a seleção.
       selectedNodeIds = new Set(); selectedEdgeIds = new Set(); fitToContent(); render();
     }
-  } else if (isDictFollowup){
-    // Ctrl+DD: vai para o Dicionário de Dados (item "Dicionário de Dados" do menu de modelos) --
-    // abre o que já existe (editado/salvo) e só gera na primeira vez, sem sobrescrever edições.
-    e.preventDefault();
-    clearDictShortcutPending();
-    goToMode("dictionary");
-  } else if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === "d" || e.key === "D") && !inField){
-    // Ctrl+D (favoritar, no navegador) só espera o segundo D; o atalho completo é Ctrl+DD.
-    e.preventDefault();
-    clearDictShortcutPending();
-    dictShortcutPending = { timer: setTimeout(function(){ dictShortcutPending = null; }, 700) };
-  } else if (isModeShortcutFollowup){
-    // Segunda letra do atalho de troca de tela (Ctrl+M já tinha sido apertado antes) -- vai direto
-    // para o modelo pedido (goToMode, perto de switchMode/enterPhysicalView), sem esperar o prazo
-    // do atalho terminar.
-    e.preventDefault();
-    var modeFollowupTarget = MODE_SHORTCUT_KEYS[e.key.toLowerCase()];
-    clearModeShortcutPending();
-    goToMode(modeFollowupTarget);
   } else if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === "m" || e.key === "M") && !inField){
     // Pedido do usuário: "Crie os atalhos ctrl + mc (para ir para o modelo Conceitual), ctrl + ml
     // (para ir para o modelo Lógico) e ctrl + mf (para ir para o modelo Físico)." -- dentro de um
@@ -8584,6 +8598,7 @@ async function doNewProject(){
   var ok = await askConfirm("Novo projeto", "Isso substitui o diagrama atual nesta janela — incluindo o modelo lógico já convertido, se houver (ele continua salvo neste navegador até ser sobrescrito). Deseja continuar?", "Criar novo", false);
   if (!ok) return;
   var prevView = captureViewForReload();
+  currentFileName = null;
   mode = "conceptual";
   conceptualModel = freshState("Novo Modelo Conceitual");
   logicalModel = null;
@@ -8670,6 +8685,7 @@ async function openProjectFromText(text, fileName, skipConfirm){
     if (!ok) return false;
   }
   var prevViewOpen = captureViewForReload();
+  currentFileName = (fileName && /\.[a-z0-9]+$/i.test(fileName)) ? fileName : null;
   if (isNewFormat){
     applyLoadedProject(parsed);
   } else {
@@ -8969,6 +8985,8 @@ async function exportProjectJson(){
   var json = JSON.stringify(buildProjectSnapshot(), null, 2);
   var savedName = await downloadFile(filename, json, msgs, writer);
   if (!writer) applySavedProjectName(savedName);
+  currentFileName = (writer && writer.__fileName) || (typeof savedName === "string" && savedName) || filename;
+  refreshFileLabel();
 }
 
 // ---------- exportar o diagrama atual como imagem (JPG) ou PDF ----------
@@ -9383,16 +9401,23 @@ document.addEventListener("keydown", function(e){
   if (e.key === "Escape" && !projMenu.hidden) closeProjMenu();
 });
 
+projectNameInput.addEventListener("blur", function(){ refreshFileLabel(); });
 projectNameInput.addEventListener("input", function(e){
-  state.projectName = e.target.value;
-  if (conceptualModel) conceptualModel.projectName = e.target.value;
-  if (logicalModel) logicalModel.projectName = e.target.value;
+  // O que se digita é o nome do arquivo; o nome do projeto é o mesmo texto sem a extensão .json.
+  var typed = e.target.value;
+  var projName = typed.replace(/\.json$/i, "");
+  currentFileName = /\.[a-z0-9]+$/i.test(typed) ? typed : (typed.trim() ? typed + ".json" : null);
+  state.projectName = projName;
+  if (conceptualModel) conceptualModel.projectName = projName;
+  if (logicalModel) logicalModel.projectName = projName;
+  document.title = (displayedFileName() ? displayedFileName() + " — " : "") + "DER Fácil";
   scheduleAutosave();
   noteUndoCheckpoint();
 });
 
 /* ---------- alternar entre Modelo Conceitual e Modelo Lógico ---------- */
 function applyModeUI(){
+  refreshFileLabel();
   updateModeMenuLabel();
   var isLogical = mode === "logical";
   document.getElementById("toolbarConceptual").hidden = isLogical;
@@ -9610,7 +9635,7 @@ function enterDictionaryView(fromScratch, srcLogical, onlyShow){
   }
   // Item base "Dicionário de Dados": só POSICIONA na tela do dicionário já existente (com as edições),
   // sem gerar nada; se ainda não existe dicionário, gera o primeiro.
-  if (onlyShow && dictionaryRows && dictionaryRows.length){
+  if (onlyShow && dictionaryRows){   // inclui o dicionário vazio (apagado): Ctrl+MD só mostra, não regera
     physicalActive = false; dictActive = true;
     applyModeUI(); renderDictionaryView();
     return;
@@ -9668,10 +9693,6 @@ document.getElementById("btnCsvDict").addEventListener("click", function(){
 });
 
 function enterPhysicalView(){
-  if (logicalModel && !physicalSql){
-    physicalSql = generateSqlFromLogicalModel(logicalModel);
-    scheduleAutosave();
-  }
   // Já existe algum SQL na caixa, ou não há modelo lógico ainda: mostra a visão física com o que
   // já estiver lá (gerado antes, editado à mão, ou vazia mesmo), sem mexer em nada.
   dictActive = false;
@@ -9860,7 +9881,7 @@ var MODE_BASE_ITEMS = [
   { key:"conceptual", label:"Modelo Conceitual", shortcut:"Ctrl+MC" },
   { key:"logical", label:"Modelo Lógico", shortcut:"Ctrl+ML" },
   { key:"physical", label:"Modelo Físico", shortcut:"Ctrl+MF" },
-  { key:"dictionary", label:"Dicionário de Dados", shortcut:"Ctrl+DD" }
+  { key:"dictionary", label:"Dicionário de Dados", shortcut:"Ctrl+MD" }
 ];
 var MODE_EXTRA_ITEMS_BY_CURRENT = {
   conceptual: [ { key:"logical", label:"Gerar Modelo Lógico" } ],
@@ -10115,7 +10136,7 @@ var SHORTCUT_HELP = [
     [["Ctrl+MC"], "Vai para o Modelo Conceitual."],
     [["Ctrl+ML"], "Vai para o Modelo Lógico."],
     [["Ctrl+MF"], "Vai para o Modelo Físico (SQL)."],
-    [["Ctrl+DD"], "Abre o Dicionário de Dados, regerado a partir do Modelo Lógico (mantém as Descrições e as tabelas criadas à mão). \"Gerar Dicionário de Dados\" no menu cria um novo do zero."],
+    [["Ctrl+MD"], "Vai para o Dicionário de Dados."],
     [null, "Mantenha o Ctrl pressionado enquanto aperta M e, em seguida, a letra."]
   ]},
   { title: "Edição de elementos", rows: [
