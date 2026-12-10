@@ -292,6 +292,68 @@
      classe "collapsed" ao haver seleção). */
   aside.toolbar.collapsed{ width:14px; }
   aside.toolbar.collapsed:hover{ width:var(--toolbar-w, 250px); }
+  /* Pedido do usuário: barra lateral esquerda com efeito de ACRÍLICO semitransparente (estilo Fluent): tinta translúcida
+     derivada da cor de superfície do tema (vale no claro e no escuro), desfoque do que está atrás, luz suave de cor,
+     textura de granulado fino e um fio de luz na borda. */
+  aside.toolbar{
+    background:
+      radial-gradient(120% 55% at 0% 0%, color-mix(in srgb, var(--select, #2b6cb0) 16%, transparent), transparent 65%),
+      radial-gradient(110% 50% at 100% 100%, color-mix(in srgb, var(--relationship-ink, #93401f) 10%, transparent), transparent 70%),
+      color-mix(in srgb, var(--surface) 58%, transparent);
+    -webkit-backdrop-filter:blur(22px) saturate(1.7); backdrop-filter:blur(22px) saturate(1.7);
+    border-right:1px solid color-mix(in srgb, var(--surface) 35%, var(--border));
+    box-shadow:inset -1px 0 0 rgba(255,255,255,.35), inset 1px 0 0 rgba(255,255,255,.18), 8px 0 28px rgba(0,0,0,.08);
+  }
+  aside.toolbar::before{   /* granulado do acrílico */
+    content:""; position:absolute; inset:0; pointer-events:none; z-index:0; opacity:.10; mix-blend-mode:overlay;
+    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .5  0 0 0 0 .5  0 0 0 0 .5  0 0 0 1.4 -.2'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  }
+  aside.toolbar > :not(.toolbar-resizer){ position:relative; z-index:1; }
+  /* Pedido do usuário: BAIXO RELEVO nos textos e objetos da barra lateral esquerda -- como gravado no vidro: o texto e
+     os ícones têm um fio de luz embaixo e uma sombra fina em cima (parecem escavados), e os botões/campos ficam
+     rebaixados (sombra interna em cima, luz na borda de baixo). As cores de luz/sombra mudam com o tema. */
+  aside.toolbar{ --emb-hi:rgba(255,255,255,.95); --emb-lo:rgba(60,45,15,.30); --emb-well:rgba(60,45,15,.06); --emb-in:rgba(40,30,10,.26); }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]) aside.toolbar{ --emb-hi:rgba(255,255,255,.10); --emb-lo:rgba(0,0,0,.85); --emb-well:rgba(0,0,0,.22); --emb-in:rgba(0,0,0,.65); }
+  }
+  :root[data-theme="dark"] aside.toolbar{ --emb-hi:rgba(255,255,255,.10); --emb-lo:rgba(0,0,0,.85); --emb-well:rgba(0,0,0,.22); --emb-in:rgba(0,0,0,.65); }
+  aside.toolbar .tgroup-label,
+  aside.toolbar .tbtn,
+  aside.toolbar .toolbar-pin-row,
+  aside.toolbar .dbms-select{ text-shadow:0 1px 0 var(--emb-hi), 0 -1px 0 var(--emb-lo); }
+  aside.toolbar .tbtn svg{ filter:drop-shadow(0 1px 0 var(--emb-hi)) drop-shadow(0 -1px 0 var(--emb-lo)); }
+  aside.toolbar .tbtn{
+    background:var(--emb-well); border-color:transparent;
+    box-shadow:inset 0 2px 3px var(--emb-in), inset 0 -1px 0 var(--emb-hi);
+  }
+  aside.toolbar .tbtn:hover{ background:color-mix(in srgb, var(--emb-well) 60%, var(--surface-2)); box-shadow:inset 0 2px 4px var(--emb-in), inset 0 -1px 0 var(--emb-hi); }
+  aside.toolbar .tbtn.active{ box-shadow:inset 0 3px 5px var(--emb-in), inset 0 -1px 0 var(--emb-hi); }
+  aside.toolbar .dbms-select{ background:var(--emb-well); box-shadow:inset 0 2px 3px var(--emb-in), inset 0 -1px 0 var(--emb-hi); }
+  aside.toolbar .tgroup-label{ box-shadow:none; }
+  /* Pedido do usuário: ao apontar o mouse para um objeto da barra, o SÍMBOLO é destacado -- azul NEON no modo escuro e
+     BRANCO no modo claro (com um contorno fino escuro só para o branco não sumir no fundo claro). */
+  aside.toolbar .tbtn .ic-stroke{ transition:stroke .15s ease; }
+  aside.toolbar .tbtn svg{ transition:filter .15s ease; }
+  aside.toolbar .tbtn:hover .ic-stroke, aside.toolbar .tbtn:focus-visible .ic-stroke{ stroke:#ffffff; stroke-width:1.9; }
+  aside.toolbar .tbtn:hover svg, aside.toolbar .tbtn:focus-visible svg{
+    filter:drop-shadow(0 0 1px rgba(40,30,10,.75)) drop-shadow(0 1px 2px rgba(40,30,10,.45));
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]) aside.toolbar .tbtn:hover .ic-stroke,
+    :root:not([data-theme="light"]) aside.toolbar .tbtn:focus-visible .ic-stroke{ stroke:#19d3ff; }
+    :root:not([data-theme="light"]) aside.toolbar .tbtn:hover svg,
+    :root:not([data-theme="light"]) aside.toolbar .tbtn:focus-visible svg{
+      filter:drop-shadow(0 0 2px #19d3ff) drop-shadow(0 0 5px rgba(25,211,255,.95)) drop-shadow(0 0 10px rgba(0,140,255,.75));
+    }
+  }
+  :root[data-theme="dark"] aside.toolbar .tbtn:hover .ic-stroke,
+  :root[data-theme="dark"] aside.toolbar .tbtn:focus-visible .ic-stroke{ stroke:#19d3ff; }
+  :root[data-theme="dark"] aside.toolbar .tbtn:hover svg,
+  :root[data-theme="dark"] aside.toolbar .tbtn:focus-visible svg{
+    filter:drop-shadow(0 0 2px #19d3ff) drop-shadow(0 0 5px rgba(25,211,255,.95)) drop-shadow(0 0 10px rgba(0,140,255,.75));
+  }
+  aside.toolbar .tgroup.dbms-group{ box-shadow:0 1px 0 var(--emb-hi); border-bottom-color:var(--emb-lo); }
+  aside.toolbar .toolbar-pin-row{ border-top-color:var(--emb-lo); box-shadow:inset 0 1px 0 var(--emb-hi); }
   .toolbar-inner{
     flex:1; min-height:0; overflow-y:auto;
     padding:14px 12px 24px; display:flex; flex-direction:column; gap:16px;
@@ -366,7 +428,11 @@
   .node-g{ cursor:grab; }
   .node-g:active{ cursor:grabbing; }
   /* Retângulo da entidade associativa: preenchimento translúcido para as ligações ficarem visíveis até o losango. */
-  .assoc-box{ fill-opacity:.3; pointer-events:all; }
+  /* Entidade associativa: o preenchimento é uma cor SÓLIDA (.assoc-fill), desenhada numa camada ABAIXO das ligações
+     (#assocFillGroup) para as linhas continuarem visíveis até o losango. O retângulo do nó só traça a borda e
+     recebe os cliques (fill:none + pointer-events:all). */
+  .shape-entity.assoc-box{ fill:none; pointer-events:all; }
+  .assoc-fill{ fill:var(--entity-fill); stroke:none; pointer-events:none; }
   .shape-entity{ fill:var(--entity-fill); stroke:var(--entity-ink); stroke-width:1.6; }
   .shape-entity-inner{ fill:none; stroke:var(--entity-ink); stroke-width:1.4; }
   .shape-relationship{ fill:var(--relationship-fill); stroke:var(--relationship-ink); stroke-width:1.6; }
@@ -602,6 +668,118 @@
     border-bottom-right-radius:12px;
   }
   .help-resize:hover{ background-color:var(--surface-2); }
+  /* Pedido do usuário: a janela de atalhos (F1) tem aparência de PAINEL HOLOGRÁFICO, como nos jogos -- vidro ciano
+     translúcido com brilho, linhas de varredura, cantos em colchete, uma faixa de luz que percorre o painel e uma
+     animação de "ligar" ao abrir. Vale nos dois temas (o holograma é sempre ciano sobre fundo escuro). */
+  .modal-backdrop.holo-backdrop{
+    background:radial-gradient(ellipse at center, rgba(0,40,70,.50) 0%, rgba(0,6,16,.78) 100%);
+    backdrop-filter:blur(3px) saturate(1.2); -webkit-backdrop-filter:blur(3px) saturate(1.2);
+  }
+  .modal-box.holo{
+    --holo:#5ff3ff; --holo-soft:rgba(95,243,255,.55); --holo-dim:rgba(95,243,255,.22);
+    color:#cffaff; border:1px solid var(--holo-soft); border-radius:2px;
+    background:
+      repeating-linear-gradient(0deg, rgba(95,243,255,.055) 0 1px, transparent 1px 3px),
+      linear-gradient(160deg, rgba(0,70,110,.58), rgba(0,24,48,.66) 55%, rgba(0,60,95,.52));
+    box-shadow:0 0 0 1px rgba(95,243,255,.12), 0 0 28px rgba(40,220,255,.38), 0 0 90px rgba(0,160,255,.20), inset 0 0 46px rgba(40,220,255,.14);
+    backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px);
+    clip-path:polygon(0 14px, 14px 0, calc(100% - 14px) 0, 100% 14px, 100% calc(100% - 14px), calc(100% - 14px) 100%, 14px 100%, 0 calc(100% - 14px));
+    animation:holoOn .95s cubic-bezier(.2,.8,.2,1) .45s both;   /* .45s: pequeno atraso antes de o painel surgir (só o fundo escurece primeiro) */
+    text-shadow:0 0 6px rgba(95,243,255,.45);
+  }
+  /* Cantos em colchete + faixa de luz que desce lentamente (não captura cliques). */
+  .modal-box.holo::before{
+    content:""; position:absolute; inset:6px; pointer-events:none; z-index:3;
+    background:
+      linear-gradient(var(--holo), var(--holo)) top left / 18px 2px no-repeat,
+      linear-gradient(var(--holo), var(--holo)) top left / 2px 18px no-repeat,
+      linear-gradient(var(--holo), var(--holo)) top right / 18px 2px no-repeat,
+      linear-gradient(var(--holo), var(--holo)) top right / 2px 18px no-repeat,
+      linear-gradient(var(--holo), var(--holo)) bottom left / 18px 2px no-repeat,
+      linear-gradient(var(--holo), var(--holo)) bottom left / 2px 18px no-repeat,
+      linear-gradient(var(--holo), var(--holo)) bottom right / 18px 2px no-repeat,
+      linear-gradient(var(--holo), var(--holo)) bottom right / 2px 18px no-repeat;
+    filter:drop-shadow(0 0 4px var(--holo));
+  }
+  .modal-box.holo::after{
+    content:""; position:absolute; left:0; right:0; top:0; height:90px; pointer-events:none; z-index:2;
+    background:linear-gradient(180deg, transparent, rgba(95,243,255,.13) 60%, rgba(160,250,255,.26) 98%, transparent 100%);
+    animation:holoSweep 4.8s linear infinite;
+  }
+  .holo .help-scroll{ position:relative; z-index:1; scrollbar-width:thin; scrollbar-color:var(--holo-soft) transparent; }
+  .holo h2{
+    font-family:var(--font-mono); font-size:18px; letter-spacing:.22em; text-transform:uppercase; color:#e8ffff;
+    text-shadow:0 0 10px rgba(95,243,255,.9), 0 0 22px rgba(40,200,255,.55);
+  }
+  .holo h2::before{ content:"// "; color:var(--holo); opacity:.8; }
+  .modal-box.holo p{ color:#9fe8f2; }
+  .modal-box.holo .hint{ color:#7fd3de; }
+  .modal-box.holo a{ color:#e8ffff; text-decoration:underline; text-shadow:0 0 8px rgba(95,243,255,.9); }
+  .modal-box.holo ul, .modal-box.holo li{ color:#9fe8f2 !important; }
+  .modal-box.holo pre{ color:#d9fbff; background:rgba(0,30,55,.45) !important; border-color:var(--holo-soft) !important; text-shadow:none; scrollbar-width:thin; scrollbar-color:var(--holo-soft) transparent; }
+  .holo .help-section h3{ color:var(--holo); border-bottom:1px solid var(--holo-soft); letter-spacing:.2em; text-shadow:0 0 8px rgba(95,243,255,.8); }
+  .holo .help-row + .help-row{ border-top:1px dashed var(--holo-dim); }
+  .holo .help-keys{ color:#9fe8f2; }
+  .holo .help-desc{ color:#d9fbff; }
+  .holo kbd{
+    background:rgba(40,200,255,.10); color:#e8ffff; border:1px solid var(--holo-soft); border-bottom-width:2px; border-radius:3px;
+    box-shadow:0 0 8px rgba(95,243,255,.28), inset 0 0 6px rgba(95,243,255,.16); text-shadow:0 0 6px rgba(95,243,255,.9);
+  }
+  .holo .modal-actions{ border-top:1px solid var(--holo-soft); }
+  .holo .modal-actions button.primary{
+    background:rgba(40,200,255,.14); color:#e8ffff; border:1px solid var(--holo); border-radius:2px; letter-spacing:.16em; text-transform:uppercase;
+    box-shadow:0 0 12px rgba(95,243,255,.45), inset 0 0 10px rgba(95,243,255,.2); text-shadow:0 0 8px rgba(95,243,255,.9);
+  }
+  .holo .modal-actions button.primary:hover{ background:rgba(95,243,255,.30); }
+  .holo .help-resize{
+    background:linear-gradient(135deg, transparent 50%, var(--holo) 50%, var(--holo) 60%, transparent 60%, transparent 70%, var(--holo) 70%, var(--holo) 80%, transparent 80%);
+    border-bottom-right-radius:0; z-index:4;
+  }
+  /* Pedido do usuário: o "Sobre" tem ESPESSURA, como uma tela de LCD / lâmina de vidro: borda grossa que capta a luz
+     (clara no canto superior esquerdo e no inferior direito, escura nos lados opostos), degrau interno que dá a
+     profundidade do chanfro, lábio brilhante e um reflexo diagonal fixo sobre o "vidro". */
+  .modal-box.holo.holo-thick{
+    border:9px solid transparent;
+    background:
+      linear-gradient(116deg, rgba(255,255,255,.14) 0 13%, rgba(255,255,255,.04) 13% 14.5%, transparent 14.5% 100%) padding-box,
+      repeating-linear-gradient(0deg, rgba(95,243,255,.055) 0 1px, transparent 1px 3px) padding-box,
+      linear-gradient(160deg, rgba(0,70,110,.58), rgba(0,24,48,.66) 55%, rgba(0,60,95,.52)) padding-box,
+      linear-gradient(135deg, rgba(240,255,255,.95) 0%, rgba(125,238,255,.60) 20%, rgba(8,70,105,.85) 52%, rgba(25,125,165,.70) 78%, rgba(215,253,255,.95) 100%) border-box;
+    box-shadow:
+      inset 0 0 0 1px rgba(235,255,255,.65),
+      inset 3px 4px 7px rgba(0,8,22,.75),
+      inset -2px -2px 0 rgba(150,240,255,.30),
+      inset 0 0 46px rgba(40,220,255,.14);
+  }
+  /* Bordas arredondadas (sem os cortes chanfrados) e sem os colchetes de canto. */
+  .modal-box.holo.holo-thick{ border-radius:20px; clip-path:none; }
+  .modal-box.holo.holo-thick::before{ content:none; }
+  .holo-thick .modal-actions button.primary{ border-radius:8px; }
+  /* F1: mesma lâmina de vidro grosso, mas mantém os cantos chanfrados da janela (sem os colchetes de canto). */
+  .modal-box.holo.holo-thick.holo-chamfer{
+    border-radius:2px;
+    clip-path:polygon(0 16px, 16px 0, calc(100% - 16px) 0, 100% 16px, 100% calc(100% - 16px), calc(100% - 16px) 100%, 16px 100%, 0 calc(100% - 16px));
+  }
+  .holo-thick.holo-chamfer .modal-actions button.primary{ border-radius:2px; }
+  @keyframes holoOn{
+    0%{ opacity:0; transform:scaleY(.02) scaleX(.05); filter:brightness(4); }
+    30%{ opacity:1; transform:scaleY(.02) scaleX(1); filter:brightness(2.6); }
+    62%{ transform:scaleY(1.03) scaleX(1); filter:brightness(1.7); }
+    72%{ opacity:.72; } 80%{ opacity:1; } 88%{ opacity:.88; }
+    100%{ opacity:1; transform:none; filter:none; }
+  }
+  /* Fechando: o inverso -- o painel colapsa numa linha de luz, que encolhe até sumir. */
+  .modal-backdrop.holo-closing{ animation:holoBackdropOff .75s ease-in both; pointer-events:none; }
+  .modal-backdrop.holo-closing .modal-box.holo{ animation:holoOff .75s cubic-bezier(.5,0,.8,.4) 0s both; }
+  @keyframes holoOff{
+    0%{ opacity:1; transform:none; filter:none; }
+    14%{ opacity:.7; } 22%{ opacity:1; filter:brightness(1.6); }
+    50%{ opacity:1; transform:scaleY(.02) scaleX(1); filter:brightness(2.6); }
+    100%{ opacity:0; transform:scaleY(.02) scaleX(.05); filter:brightness(4); }
+  }
+  @keyframes holoBackdropOff{ 0%,40%{ opacity:1; } 100%{ opacity:0; } }
+  @keyframes holoSweep{ from{ transform:translateY(-100px); } to{ transform:translateY(100vh); } }
+  @media (prefers-reduced-motion: reduce){ .modal-box.holo, .modal-box.holo::after, .modal-backdrop.holo-closing, .modal-backdrop.holo-closing .modal-box.holo{ animation:none; } }
   .help-section{ margin-top:16px; }
   .help-section h3{
     font-size:10.5px; font-weight:800; letter-spacing:.08em; text-transform:uppercase;
@@ -1154,6 +1332,7 @@
         </pattern>
       </defs>
       <rect id="bgRect" x="-20000" y="-20000" width="40000" height="40000" fill="url(#dotgrid)"></rect>
+      <g id="assocFillGroup"></g>
       <g id="edgesGroup"></g>
       <g id="nodesGroup"></g>
       <rect id="marqueeRect" x="0" y="0" width="0" height="0" fill="rgba(43,108,176,0.12)" stroke="var(--select)" stroke-width="1.2" stroke-dasharray="4 3" pointer-events="none" visibility="hidden"></rect>
@@ -1455,6 +1634,8 @@ function snapValue(v){ return Math.round(v / GRID_SIZE) * GRID_SIZE; }
 var stageEl = document.getElementById("stage");
 var edgesGroup = document.getElementById("edgesGroup");
 var nodesGroup = document.getElementById("nodesGroup");
+var assocFillGroup = document.getElementById("assocFillGroup");
+var assocFillDom = {};
 var marqueeEl = document.getElementById("marqueeRect");
 var panelEl = document.getElementById("panel");
 var panelWrapEl = document.getElementById("panelWrap");
@@ -3345,6 +3526,8 @@ function redrawStage(){
   if (mode === "logical") rebuildLogicalEdges();
   edgesGroup.innerHTML = "";
   nodesGroup.innerHTML = "";
+  assocFillGroup.innerHTML = "";
+  assocFillDom = {};
   edgeDom = {};
   nodeDom = {};
 
@@ -3830,6 +4013,9 @@ function renderNode(node, dims){
     }
   } else if (node.type === "relationship" && node.associative){
     // Entidade associativa: retângulo de entidade com o losango do relacionamento dentro.
+    var afill = svgEl("rect", { class:"assoc-fill", x:node.x-dims.w/2, y:node.y-dims.h/2, width:dims.w, height:dims.h, rx:5 });
+    assocFillGroup.appendChild(afill);
+    assocFillDom[node.id] = afill;
     g.appendChild(svgEl("rect", { class:"shape-entity assoc-box", x:node.x-dims.w/2, y:node.y-dims.h/2, width:dims.w, height:dims.h, rx:5 }));
     g.appendChild(svgEl("polygon", { class:"shape-relationship", points: diamondPoints(node.x, node.y, dims.innerW, dims.innerH) }));
     if (dims.hasEntityName){
@@ -4188,6 +4374,7 @@ function attachNodeHandlers(g, node){
           gn.y = sp.y + svgDy;
           var gEl = nodeDom[id];
           if (gEl) gEl.setAttribute("transform", "translate(" + svgDx + "," + svgDy + ")");
+          if (assocFillDom[id]) assocFillDom[id].setAttribute("transform", "translate(" + svgDx + "," + svgDy + ")");
           if (id === node.id) updateAttrAxisAfterDrag(gn);
           updateConnectedEdgeDom(id);
         });
@@ -10352,8 +10539,84 @@ function loadHelpSize(){
 function saveHelpSize(w, h){
   try { localStorage.setItem(HELP_SIZE_KEY, JSON.stringify({ w: Math.round(w), h: Math.round(h) })); } catch (err){}
 }
-function closeShortcutsHelp(){
-  if (shortcutsHelpBackdrop){ shortcutsHelpBackdrop.remove(); shortcutsHelpBackdrop = null; }
+// Pedido do usuário: o painel holográfico "desliga" ao fechar (animação) e abrir/fechar emitem um som de laser.
+var HOLO_SOUND_DELAY_MS = 800, /* atraso do som de abertura (o painel surge com .45s, ver CSS) */ HOLO_OPEN_DELAY_MS = 450, HOLO_CLOSE_MS = 750, shortcutsHelpClosing = false;
+function closeShortcutsHelp(immediate){
+  var bd = shortcutsHelpBackdrop;
+  if (!bd || shortcutsHelpClosing) return;
+  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (immediate === true || reduce){ bd.remove(); shortcutsHelpBackdrop = null; return; }
+  shortcutsHelpClosing = true;
+  bd.classList.add("holo-closing");
+  playLaserSound("close");
+  setTimeout(function(){
+    bd.remove();
+    if (shortcutsHelpBackdrop === bd) shortcutsHelpBackdrop = null;
+    shortcutsHelpClosing = false;
+  }, HOLO_CLOSE_MS);
+}
+// Abre/fecha QUALQUER painel holográfico (Sobre, Licença): mesmo atraso, animação e sons da janela F1.
+function holoModalOpen(bd, onGone){
+  bd.__holoGone = onGone || null;
+  document.body.appendChild(bd);
+  setTimeout(function(){ if (bd.isConnected && !bd.__holoClosing) playLaserSound("open"); }, HOLO_SOUND_DELAY_MS);
+}
+function holoModalClose(bd){
+  if (!bd || bd.__holoClosing || !bd.isConnected) return;
+  bd.__holoClosing = true;
+  var gone = function(){ bd.remove(); if (bd.__holoGone) bd.__holoGone(); };
+  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduce){ gone(); return; }
+  bd.classList.add("holo-closing");
+  playLaserSound("close");
+  setTimeout(gone, HOLO_CLOSE_MS);
+}
+// Esc fecha o painel holográfico mais recente (Sobre / Licença); a janela F1 tem o seu próprio tratamento.
+document.addEventListener("keydown", function(e){
+  if (e.key !== "Escape" || shortcutsHelpBackdrop) return;
+  var all = document.querySelectorAll(".holo-backdrop[data-holo-modal]:not(.holo-closing)");
+  if (!all.length) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  holoModalClose(all[all.length - 1]);
+}, true);
+// Som de laser sintetizado (Web Audio, sem arquivos): abrir = varredura que sobe; fechar = varredura que desce.
+var laserAudioCtx = null;
+function playLaserSound(kind){
+  try {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    if (!laserAudioCtx) laserAudioCtx = new AC();
+    var ctx = laserAudioCtx;
+    if (ctx.state === "suspended") ctx.resume();
+    var t0 = ctx.currentTime, up = kind !== "close", dur = up ? 0.85 : 0.6;
+    var master = ctx.createGain();
+    master.gain.setValueAtTime(0.0001, t0);
+    master.gain.exponentialRampToValueAtTime(0.12, t0 + 0.03);
+    master.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    var filt = ctx.createBiquadFilter();
+    filt.type = "lowpass"; filt.Q.value = 6;
+    filt.frequency.setValueAtTime(up ? 700 : 4200, t0);
+    filt.frequency.exponentialRampToValueAtTime(up ? 5200 : 500, t0 + dur);
+    filt.connect(master); master.connect(ctx.destination);
+    // dois osciladores levemente desafinados: o "zap" metálico de um laser
+    [[0, "sawtooth"], [7, "square"]].forEach(function(o){
+      var osc = ctx.createOscillator();
+      osc.type = o[1];
+      var f0 = up ? 180 : 1900, f1 = up ? 1900 : 150;
+      osc.frequency.setValueAtTime(f0 + o[0], t0);
+      osc.frequency.exponentialRampToValueAtTime(f1 + o[0], t0 + dur * 0.9);
+      osc.connect(filt);
+      osc.start(t0); osc.stop(t0 + dur + 0.05);
+    });
+    // "estalo" agudo curto no início, como a descarga do laser
+    var click = ctx.createOscillator(), cg = ctx.createGain();
+    click.type = "triangle";
+    click.frequency.setValueAtTime(up ? 2600 : 3200, t0);
+    click.frequency.exponentialRampToValueAtTime(900, t0 + 0.09);
+    cg.gain.setValueAtTime(0.05, t0); cg.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.1);
+    click.connect(cg); cg.connect(ctx.destination);
+    click.start(t0); click.stop(t0 + 0.12);
+  } catch (err) { /* sem áudio disponível: segue sem som */ }
 }
 function keysHtml(keys){
   if (!keys) return "";
@@ -10369,8 +10632,9 @@ function keysHtml(keys){
 }
 function showShortcutsHelp(){
   if (shortcutsHelpBackdrop){ closeShortcutsHelp(); return; }
+  shortcutsHelpClosing = false;
   var isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "");
-  var html = '<div class="modal-box help-box" role="dialog" aria-modal="true" aria-labelledby="helpTitle"><div class="help-scroll">' +
+  var html = '<div class="modal-box help-box holo holo-thick" role="dialog" aria-modal="true" aria-labelledby="helpTitle"><div class="help-scroll">' +
     '<h2 id="helpTitle">Teclas de atalho</h2>' +
     '<p>Os atalhos de teclado não funcionam enquanto o cursor está num campo de texto (exceto F1 e Esc).' +
     (isMac ? ' No Mac, use <kbd>Cmd</kbd> no lugar de <kbd>Ctrl</kbd>.' : ' No Mac, use Cmd no lugar de Ctrl.') + '</p>';
@@ -10384,10 +10648,12 @@ function showShortcutsHelp(){
   html += '</div><div class="modal-actions"><button data-a="close" class="primary">Fechar</button></div>' +
     '<div class="help-resize" title="Arraste para redimensionar (duplo clique volta ao tamanho padrão)"></div></div>';
   var backdrop = document.createElement("div");
-  backdrop.className = "modal-backdrop";
+  backdrop.className = "modal-backdrop holo-backdrop";
   backdrop.innerHTML = html;
   document.body.appendChild(backdrop);
   shortcutsHelpBackdrop = backdrop;
+  // O painel só começa a surgir após um pequeno atraso (ver animation-delay em .help-box.holo); o som acompanha.
+  setTimeout(function(){ if (shortcutsHelpBackdrop === backdrop && !shortcutsHelpClosing) playLaserSound("open"); }, HOLO_SOUND_DELAY_MS);
   // Fecha clicando no fundo escurecido -- mas só se o clique COMEÇOU no fundo: soltar o mouse
   // fora da janela depois de redimensioná-la gera um "click" no fundo e não deve fechá-la.
   var pressStartedOnBackdrop = false;
@@ -10458,9 +10724,10 @@ var APP_VERSION = "2.0";
 // para o conteúdo nunca ficar divergente entre os dois pontos de entrada.
 function showAboutModal(){
   var backdrop = document.createElement("div");
-  backdrop.className = "modal-backdrop";
+  backdrop.className = "modal-backdrop holo-backdrop";
+  backdrop.setAttribute("data-holo-modal", "about");
   backdrop.innerHTML =
-    '<div class="modal-box" style="max-width:960px">' +
+    '<div class="modal-box help-box holo holo-thick" role="dialog" aria-modal="true" style="width:min(960px,94vw);height:auto;max-height:90vh"><div class="help-scroll">' +
       '<h2>DER Fácil</h2>' +
       '<p><strong>Versão:</strong> ' + escapeHtml(APP_VERSION) + '<br>' +
       '<strong>Copyright (C):</strong> 2026 FRED JORGE TAVARES DE LUCENA</p>' +
@@ -10478,26 +10745,26 @@ function showAboutModal(){
       '<p class="hint">Esta ferramenta é fornecida como está, sem garantias de qualquer tipo. A responsabilidade pela revisão, validação e adequação dos modelos criados é de quem os utiliza. ' +
       'O DER Fácil é um apoio ao ensino e ao trabalho, e não substitui a análise técnica necessária antes de aplicar um modelo em um sistema real.</p>' +
       '<p>Registre <a href="mailto:suportederfacil@gmail.com">aqui</a> a sua contribuição para a melhoria da ferramenta.</p>' +
-      '<div class="modal-actions"><button data-a="close" class="primary">Fechar</button></div>' +
+    '</div><div class="modal-actions"><button data-a="close" class="primary">Fechar</button></div>' +
     '</div>';
-  document.body.appendChild(backdrop);
-  backdrop.addEventListener("click", function(e){ if (e.target === backdrop) backdrop.remove(); });
-  backdrop.querySelector('[data-a="close"]').addEventListener("click", function(){ backdrop.remove(); });
+  holoModalOpen(backdrop);
+  backdrop.addEventListener("click", function(e){ if (e.target === backdrop) holoModalClose(backdrop); });
+  backdrop.querySelector('[data-a="close"]').addEventListener("click", function(){ holoModalClose(backdrop); });
   backdrop.querySelector('[data-a="license"]').addEventListener("click", function(e){ e.preventDefault(); showLicenseModal(); });
 }
 // Texto completo da licença (arquivo LICENSE do projeto: GNU AGPL-3.0), exibido numa janela própria.
 var LICENSE_TEXT = "GNU AFFERO GENERAL PUBLIC LICENSE\nVersion 3, 19 November 2007\nCopyright (C) 2007 Free Software Foundation, Inc. fsf.org\nEveryone is permitted to copy and distribute verbatim copies\nof this license document, but changing it is not allowed.\nPreamble\nThe GNU Affero General Public License is a free, copyleft license for\nsoftware and other kinds of works, specifically designed to ensure\ncooperation with the community in the case of network server software.\nThe licenses for most software and other practical works are designed\nto take away your freedom to share and change the works.  By contrast,\nour General Public Licenses are intended to guarantee your freedom to\nshare and change all versions of a program--to make sure it remains free\nsoftware for all its users.\nWhen we speak of free software, we are referring to freedom, not\nprice.  Our General Public Licenses are designed to make sure that you\nhave the freedom to distribute copies of free software (and charge for\nthem if you wish), that you receive source code or can get it if you\nwant it, that you can change the software or use pieces of it in new\nfree programs, and that you know you can do these things.\nDevelopers that use our General Public Licenses protect your rights\nwith two steps: (1) assert copyright on the software, and (2) offer\nyou this License which gives you legal permission to copy, distribute\nand/or modify the software.\nA secondary benefit of defending all users' freedom is that\nimprovements made in alternate versions of the program, if they\nreceive widespread use, become available for other developers to\nincorporate.  Many developers of free software are heartened and\nencouraged by the resulting cooperation.  However, in the case of\nsoftware used on network servers, this result may fail to come about.\nThe GNU General Public License permits making a modified version and\nletting the public access it on a server without ever releasing its\nsource code to the public.\nThe GNU Affero General Public License is designed specifically to\nensure that, in such cases, the modified source code becomes available\nto the community.  It requires the operator of a network server to\nprovide the source code of the modified version running there to the\nusers of that server.  Therefore, public use of a modified version, on\na publicly accessible server, gives the public access to the source\ncode of the modified version.\nAn older license, called the Affero General Public License and\npublished by Affero, was designed to accomplish similar goals.  This is\na different license, not derived from the Affero GPL, but designed to\nhave similar goals and to be compatible with the GNU GPL.\nThe precise terms and conditions for copying, distribution and\nmodification follow.\nTERMS AND CONDITIONS\n1. Definitions.\n\"This License\" refers to version 3 of the GNU Affero General Public License.\n\"Copyright\" also means copyright-like laws that apply to other kinds of\nworks, such as semiconductor masks.\n\"The Program\" refers to any copyrightable work licensed under this\nLicense.  Each licensee is addressed as \"you\".  \"Licensees\" and\n\"recipients\" may be individuals or organizations.\nTo \"modify\" a work means to copy from or adapt all or part of the work\nin a fashion requiring copyright permission, other than the making of an\nexact copy.  The resulting work is called a \"modified version\" of the\nearlier work or a work \"based on\" the earlier work.\nA \"covered work\" means either the unmodified Program or a work based\non the Program.\nTo \"propagate\" a work means to do anything with it that, without\npermission, would make you directly or indirectly liable for\ninfringement under applicable copyright law, except executing it on a\ncomputer or modifying a private copy.  Propagation includes copying,\ndistribution (with or without modification), making available to the\npublic, and in some countries other activities as well.\nTo \"convey\" a work means any kind of propagation that enables other\nparties to make or receive copies.  Mere interaction with a user through\na computer network, with no transfer of a copy, is not conveying.\nAn interactive user interface displays \"Appropriate Legal Notices\"\nto the extent that it includes a convenient and prominently visible\nfeature that (1) displays an appropriate copyright notice, and (2)\ntells the user that there is no warranty for the work (except to the\nextent that warranties are provided), that licensees may convey the\nwork under this License, and how to view a copy of this License.  If\nthe interface presents a list of user commands or options, such as a\nmenu, a prominent item in the list meets this criterion.\n1. Source Code.\nThe \"source code\" for a work means the preferred form of the work\nfor making modifications to it.  \"Object code\" means any non-source\nform of a work.\nA \"Standard Interface\" means an interface that either is an official\nstandard defined by a recognized standards body, or, in the case of\ninterfaces specified for a particular programming language, one that\nis widely used among developers working in that language.\nThe \"System Libraries\" of an executable work include anything, other\nthan the work as a whole, that (a) is included in the normal form of\npackaging a Major Component, but which is not part of that Major\nComponent, and (b) serves only to enable use of the work with that\nMajor Component, or to implement a Standard Interface for which an\nimplementation is available to the public in source code form.  A\n\"Major Component\", in this context, means a major essential component\n(kernel, window system, and so on) of the specific operating system\n(if any) on which the executable work runs, or a compiler used to\nproduce the work, or an object code interpreter used to run it.\nThe \"Corresponding Source\" for a work in object code form means all\nthe source code needed to generate, install, and (for an executable\nwork) run the object code and to modify the work, including scripts to\ncontrol those activities.  However, it does not include the work's\nSystem Libraries, or general-purpose tools or generally available free\nprograms which are used unmodified in performing those activities but\nwhich are not part of the work.  For example, Corresponding Source\nincludes interface definition files associated with source files for\nthe work, and the source code for shared libraries and dynamically\nlinked subprograms that the work is specifically designed to require,\nsuch as by intimate data communication or control flow between those\nsubprograms and other parts of the work.\nThe Corresponding Source need not include anything that users\ncan regenerate automatically from other parts of the Corresponding\nSource.\nThe Corresponding Source for a work in source code form is that\nsame work.\n2. Basic Permissions.\nAll rights granted under this License are granted for the term of\ncopyright on the Program, and are irrevocable provided the stated\nconditions are met.  This License explicitly affirms your unlimited\npermission to run the unmodified Program.  The output from running a\ncovered work is covered by this License only if the output, given its\ncontent, constitutes a covered work.  This License acknowledges your\nrights of fair use or other equivalent, as provided by copyright law.\nYou may make, run and propagate covered works that you do not\nconvey, without conditions so long as your license otherwise remains\nin force.  You may convey covered works to others for the sole purpose\nof having them make modifications exclusively for you, or provide you\nwith facilities for running those works, provided that you comply with\nthe terms of this License in conveying all material for which you do\nnot control copyright.  Those thus making or running the covered works\nfor you must do so exclusively on your behalf, under your direction\nand control, on terms that prohibit them from making any copies of\nyour copyrighted material outside their relationship with you.\nConveying under any other circumstances is permitted solely under\nthe conditions stated below.  Sublicensing is not allowed; section 10\nmakes it unnecessary.\n3. Protecting Users' Legal Rights From Anti-Circumvention Law.\nNo covered work shall be deemed part of an effective technological\nmeasure under any applicable law fulfilling obligations under article\n11 of the WIPO copyright treaty adopted on 20 December 1996, or\nsimilar laws prohibiting or restricting circumvention of such\nmeasures.\nWhen you convey a covered work, you waive any legal power to forbid\ncircumvention of technological measures to the extent such circumvention\nis effected by exercising rights under this License with respect to\nthe covered work, and you disclaim any intention to limit operation or\nmodification of the work as a means of enforcing, against the work's\nusers, your or third parties' legal rights to forbid circumvention of\ntechnological measures.\n4. Conveying Verbatim Copies.\nYou may convey verbatim copies of the Program's Corresponding Source\nas you receive it, in any medium, provided that you conspicuously and\nappropriately publish on each copy an appropriate copyright notice;\nkeep intact all notices that stating that this License and any\nnon-permissive terms added in accord with section 7 apply to the code;\nkeep intact all notices of the absence of any warranty; and give all\nrecipients a copy of this License along with the Program.\nYou may charge any price or no price for each copy that you convey,\nand you may offer support or warranty protection for a fee.\n5. Conveying Modified Source Versions.\nYou may convey a work based on the Program, or the modifications to\nproduce it from the Program, in the form of source code under the\nterms of section 4, provided that you also meet all of these conditions:\na) The work must carry prominent notices stating that you modified\nit, and giving a relevant date.\nb) The work must carry prominent notices stating that it is\nreleased under this License and any conditions added under section\n7.  This requirement modifies the requirement in section 4 to\n\"keep intact all notices\".\nc) You must license the entire work, as a whole, under this\nLicense to anyone who comes into possession of a copy.  This\nLicense will therefore apply, along with any applicable section 7\nadditional terms, to the whole of the work, and all its parts,\nregardless of how they are packaged.  This License gives no\npermission to license the work in any other way, but it does not\ninvalidate such permission if you have separately received it.\nd) If the work has interactive user interfaces, each must display\nAppropriate Legal Notices; however, if the Program has interactive\ninterfaces that do not display Appropriate Legal Notices, your\nwork need not make them do so.\nA compilation of a covered work with other separate and independent\nworks, which are not by their nature extensions of the covered work,\nand which are not combined with it such as to form a larger program,\nin or on a volume of a storage or distribution medium, is called an\n\"aggregate\" if the compilation and its resulting copyright are not\nused to limit the access or legal rights of the compilation's users\nbeyond what the individual works permit.  Inclusion of a covered work\nin an aggregate does not cause this License to apply to the other\nparts of the aggregate.\n6. Conveying Non-Source Forms.\nYou may convey a covered work in object code form under the terms\nof sections 4 and 5, provided that you also convey the\nMachine-Readable Corresponding Source under the terms of this License,\nin one of these ways:\na) Convey the object code in, or embodied in, a physical product\n(including a physical distribution medium), accompanied by the\nCorresponding Source fixed on a durable physical medium\ncustomarily used for software interchange.\nb) Convey the object code in, or embodied in, a physical product\n(including a physical distribution medium), accompanied by a\nwritten offer, valid for at least three years and valid for as\nlong as you offer spare parts or customer support for that product\nmodel, to give anyone who possesses the object code either (1) a\ncopy of the Corresponding Source for all the software in the\nproduct that is covered by this License, on a durable physical\nmedium customarily used for software interchange, for a price no\nmore than your reasonable cost of physically performing this\nconveying of source, or (2) access to copy the\nCorresponding Source from a network server at no charge.\nc) Convey individual copies of the object code with a copy of the\nwritten offer to provide the Corresponding Source.  This\nalternative is occasionally convenient and only for\nnoncommercial and occasional distribution, and only if you received\nthe object code with such an offer, in accord with subsection 6b.\nd) Convey the object code by offering access from a designated\nplace (gratis or for a charge), and offer equivalent access to the\nCorresponding Source in the same way through the same place at no\nfurther charge.  You need not require recipients to copy the\nCorresponding Source along with the object code.  If the place to\ncopy the object code is a network server, the Corresponding Source\nmay be on a different server (operated by you or a third party)\nthat supports equivalent copying facilities, provided you maintain\nclear directions next to the object code saying where to find the\nCorresponding Source.  Regardless of what server hosts the\nCorresponding Source, you remain obligated to ensure that it is\navailable for as long as needed to satisfy these requirements.\ne) Convey the object code using peer-to-peer transmission, provided\nyou inform other peers where the object code and Corresponding\nSource of the work are being offered to the general public at no\ncharge under subsection 6d.\nA separable portion of the object code, whose source code is excluded\nfrom the Corresponding Source as a System Library, need not be\nincluded in conveying the object code work.\nA \"User Product\" is either (1) a \"consumer product\", which means any\ntangible personal property which is normally used for personal, family,\nor household purposes, or (2) anything designed or sold for incorporation\ninto a dwelling.  In determining whether a product is a User Product,\ndoubtful cases shall be resolved in favor of coverage.  For a particular\nUser Product received by a user, \"normal usage\" refers to a typical or\ncommon use of that class of product, regardless of the status of the\nparticular user or of the way in which the particular user actually\nuses, or expects or is expected to use, the product.  A product is a\nUser Product regardless of whether the product has substantial\ncommercial, industrial or non-consumer uses, unless such uses represent\nthe only significant use of the product.\n\"Installation Information\" for a User Product means any methods,\nprocedures, authorization keys, or other information required to install\nand execute modified versions of a covered work in that User Product from\na modified version of its Corresponding Source.  The information must\nsuffice to ensure that the continued functioning of the modified\nobject code is in no case prevented or interfered with solely because\nmodification has been made.\nIf you convey an object code work under this section in, or with, or\nspecifically for use in, a User Product, and the conveying occurs as\npart of a transaction in which the right of possession and use of the\nUser Product is transferred to the recipient in perpetuity or for a\nfixed term (regardless of how the transaction is characterized), the\nCorresponding Source conveyed under this section must be accompanied\nby the Installation Information.  But this requirement does not apply\nif neither you nor any third party retains the ability to install\nmodified object code on the User Product (for example, the work has\nbeen installed in ROM).\nThe requirement to provide Installation Information does not include a\nrequirement to continue to provide support service, warranty, or updates\nfor a work that has been modified or installed by the recipient, or for\nthe User Product in which it has been modified or installed.  Access to a\nnetwork may be denied when the modification itself materially and\nadversely affects the operation of the network or violates the rules and\nprotocols for communication across the network.\nCorresponding Source conveyed, and Installation Information provided,\nin accord with this section must be in a format that is publicly\ndocumented (and with an implementation available to the public in\nsource code form), and must require no special password or key for\nunpacking, reading or copying.\n7. Additional Terms.\n\"Additional permissions\" are terms that supplement the terms of this\nLicense by making exceptions from one or more of its conditions.\nAdditional permissions that are applicable to the entire Program shall\nbe treated as though they were included in this License, to the extent\nthat they are valid under applicable law.  If additional permissions\nare applicable only to part of the Program, that part may be used\nseparately under those permissions, but the entire Program remains\ngoverned by this License without regard to the additional permissions.\nWhen you convey a copy of a covered work, you may at your option\nremove any additional permissions from that copy, or from any part of\nit.  (Additional permissions may be written to require their own\nremoval in certain cases when you modify the work.)  You may place\nadditional permissions on material, added by you to a covered work,\nfor which you have or can give appropriate copyright permission.\nNotwithstanding any other provision of this License, for material you\nadd to a covered work, you may (if authorized by the copyright holders of\nmaterial you add) supplement the terms of this License with terms:\na) Disclaiming warranty or limiting liability differently from the\nterms of sections 15 and 16 of this License; or\nb) Requiring preservation of specified reasonable legal notices or\nauthor attributions in that material or in the Appropriate Legal\nNotices displayed by works containing it; or\nc) Prohibiting misrepresentation of the origin of that material, or\nrequiring that modified versions of such material be marked in\nreasonable ways as different from the original version; or\nd) Limiting the use for publicity purposes of names of licensors or\nauthors of the material; or\ne) Declining to grant rights under trademark law for use of some\ntrade names, trademarks, or service marks; or\nf) Requiring indemnification of licensors and authors of that\nmaterial by anyone who conveys the material (or modified versions of\nit) with contractual assumptions of liability to the recipient, for\nany liability that these contractual assumptions directly impose on\nthose licensors and authors.\nAll other non-permissive additional terms are considered \"further\nrestrictions\" within the meaning of section 10.  If the Program as you\nreceived it, or any part of it, contains a notice stating that it is\ngoverned by this License along with a term that is a further\nrestriction, you may remove that term.  If a license document contains\na further restriction but permits relicensing or conveying under this\nLicense, you may add to a covered work material governed by this\nLicense in accordance with the terms of that license document, provided\nthat the further restriction does not survive relicensing or conveying.\nIf you add terms to a covered work in accord with this section, you\nmust place, in the relevant source files, a statement of the\nadditional terms that apply to those files, or a notice indicating\nwhere to find the applicable terms.\nAdditional terms, permissive or non-permissive, may be stated in the\nform of a separately written license, or stated as exceptions;\nthe above requirements apply in either case.\n8. Termination.\nYou may not propagate or modify a covered work except as expressly\nprovided under this License.  Any attempt otherwise to propagate or\nmodify it is void, and will automatically terminate your rights under\nthis License.  However, if you cease all violation of this License,\nthen your license from a particular copyright holder is reinstated (a)\nprovisionally, unless and until the copyright holder explicitly and\nfinally terminates your license, and (b) permanently, if the copyright\nholder fails to notify you of the violation by some reasonable means\nprior to 60 days after the cessation.\nMoreover, your license from a particular copyright holder is\nreinstated permanently if the copyright holder notifies you of the\nviolation by some reasonable means, this is the first time you have\nreceived notice of violation of this License (for any work) from that\ncopyright holder, and you cure the violation within 30 days after\nreceipt of the notice.\nTermination of your rights under this License does not terminate the\nlicenses of parties who have received copies or rights from you under\nthis License.  If your rights under this License have been terminated\nand not permanently reinstated, you do not qualify to receive new\nlicenses for the same material under section 10.\n9. Acceptance Not Required for Having Copies.\nYou are not required to accept this License in order to receive or\nrun a copy of the Program.  Ancillary propagation of a covered work\nresulting from a peer-to-peer transmission to receive a copy as well\ndoes not require acceptance.  However, nothing other than this License\ngrants you permission to propagate or modify any covered work.  These\nactions infringe copyright if you do not accept this License.\nTherefore, by modifying or propagating the Program (or any work based\non the Program), you indicate your acceptance of this License to do so.\n10. Automatic Licensing of Downstream Recipients.\nEach time you convey a covered work, the recipient automatically\nreceives a license from the original licensors, to run, modify and\npropagate that work, subject to this License.  You are not responsible\nfor enforcing compliance by third parties with this License.\nAn \"entity transaction\" is a transaction transferring control of an\norganization, or substantially all assets of one, or subdividing an\norganization, or merging organizations.  If propagation of a covered\nwork results from an entity transaction, each party to that\ntransaction who receives a copy of the work also receives whatever\nlicenses to the work the party's predecessor in interest had or could\ngive under the previous paragraph, plus a right to possession of the\nCorresponding Source of the work from the predecessor in interest, if\nthe predecessor has it or can get it with reasonable efforts.\nYou may not impose any further restrictions on the exercise of the\nrights granted or affirmed under this License.  For example, you may\nnot impose a license fee, royalty, or other charge for exercise of\nrights granted under this License, and you may not initiate litigation\n(including a cross-claim or counterclaim in a lawsuit) alleging that\nany patent claim is infringed by making, using, selling, offering for\nsale, or importing the Program or any portion of it.\n11. Patents.\nA \"contributor\" is a copyright holder who authorizes use under this\nLicense of the Program or a work based on the Program.  The work thus\nlicensed is called the contributor's \"contributor version\".\nA contributor's \"essential patent claims\" are all patent claims\nowned or controlled by the contributor, whether already acquired or\nhereafter acquired, that would be infringed by some manner, permitted\nby this License, of making, using, or selling its contributor version,\nbut do not include claims that would be infringed only as a consequence\nof further modification of the contributor version.  For purposes of\nthis definition, \"control\" includes the right to grant patent\nsublicenses in a manner consistent with the requirements of this\nLicense.\nEach contributor grants you a non-exclusive, worldwide, royalty-free\npatent license under the contributor's essential patent claims, to\nmake, use, sell, offer for sale, import and otherwise run, modify and\npropagate the contents of its contributor version.\nIn the following three paragraphs, a \"patent license\" is any express\nagreement or commitment, however denominated, not to enforce a patent\n(such as an express permission to practice a patent or covenant not to\nsuit).  To \"grant\" such a patent license to a party means to make such\nan agreement or commitment not to enforce a patent against the party.\nIf you convey a covered work, knowingly relying on a patent license,\nand the Corresponding Source of the work is not available for anyone\nto copy, free of charge and under the terms of this License, through a\npublicly accessible network server or other readily accessible means,\nthen you must either (1) cause the Corresponding Source to be so\navailable, or (2) arrange to deprive yourself of the benefit of the\npatent license for this Program, or (3) arrange, in a manner consistent\nwith the requirements of this License, to extend the patent license to\ndownstream recipients.  \"Knowingly relying\" means you have actual\nknowledge that, but for the patent license, your conveying the covered\nwork in a country, or your recipient's use of the covered work in a\ncountry, would infringe one or more identifiable patents in that\ncountry that you have reason to believe are valid.\nIf, pursuant to or in connection with a single transaction or\narrangement, you convey, or propagate by procuring conveyance of, a\ncovered work, and grant a patent license to some of the parties\nreceiving the covered work authorizing them to use, propagate, modify\nor convey a covered work, then the patent license you grant is\nautomatically extended to all recipients of the covered work and works\nbased on the covered work.\nA patent license is \"discriminatory\" if it does not include within\nthe scope of its coverage, prohibits the exercise of, or is\nconditioned on the non-exercise of one or more of the rights that are\nspecifically granted under this License.  You may not convey a covered\nwork if you are a party to an arrangement with a third party that is in\nthe business of distributing software, under which you make payment to\nthe third party based on the extent of your activity of conveying the\ncovered work, and under which the third party grants, to any of the\nparties who would receive the covered work from you, a discriminatory\npatent license (a) in connection with copies of the covered work\nconveyed by you (or copies made from those copies), or (b) primarily\nfor and in connection with specific products or compilations that\ncontain the covered work, unless you entered into that arrangement,\nor that patent license was granted, prior to 28 March 2007.\nNothing in this License shall be construed as excluding or limiting\nany implied license or other defenses to infringement that may\notherwise be available to you under applicable law.\n12. No Surrender of Others' Freedom.\nIf conditions are imposed on you (whether by court order, agreement or\notherwise) that contradict the conditions of this License, they do not\nexcuse you from the conditions of this License.  If you cannot convey a\ncovered work so as to satisfy simultaneously your obligations under this\nLicense and any other applicable obligations, then as a consequence you\nmay not convey it at all.  For example, if you agree to terms that\nobligate you to collect a royalty for further conveying from those to\nwhom you convey the Program, you must refrain from conveying the\nProgram at all.\n13. Remote Network Interaction; Use with the GNU General Public License.\nNotwithstanding any other provision of this License, if you modify the\nProgram, your modified version must prominently offer all users\ninteracting with it remotely through a computer network (such as through\na web browser) an opportunity to receive the Corresponding Source of\nyour version by providing access to the Corresponding Source from a\nnetwork server at no charge, through some standard or customary means\nof facilitating copying of software.  This Corresponding Source shall\ninclude the Corresponding Source for any work covered by version 3 of\nthe GNU General Public License that is incorporated pursuant to the\nfollowing paragraph.\nNotwithstanding any other provision of this License, you have\npermission to link or combine any covered work with a work licensed\nunder version 3 of the GNU General Public License into a single\ncombined work, and to convey the resulting work.  The terms of this\nLicense will continue to apply to the part that is the covered work,\nbut the work with which it is combined will remain governed by version\n3 of the GNU General Public License.\n14. Revised Versions of this License.\nThe Free Software Foundation may publish revised versions and/or new\nversions of the GNU Affero General Public License from time to time.\nSuch new versions will be similar in spirit to the present version,\nbut may differ in detail to address new problems or concerns.\nEach version is given a distinguishing version number.  If the\nProgram specifies that a certain numbered version of the GNU Affero\nGeneral Public License \"or any later version\" applies to it, you have\nthe option of following the terms and conditions either of that\nnumbered version or of any later version published by the Free\nSoftware Foundation.  If the Program does not specify a certain\nnumbered version of the GNU Affero General Public License, you may\nchoose any version ever published by the Free Software Foundation.\nIf the Program specifies that a proxy can decide which future\nversions of the GNU Affero General Public License can be used, that\nproxy's public statement of acceptance of a version permanent\nauthorizes you to choose that version for the Program.\nLater license versions may give you additional or different\npermissions.  However, no additional obligations are imposed on any\nauthor or copyright holder as a result of your choosing to follow a\nlater version.\n15. Disclaimer of Warranty.\nTHERE IS NO WARRANTY FOR THE PROGRAM, TO THE EXTENT PERMITTED BY\nAPPLICABLE LAW.  EXCEPT WHEN OTHERWISE STATED IN WRITING THE COPYRIGHT\nHOLDERS AND/OR OTHER PARTIES PROVIDE THE PROGRAM \"AS IS\" WITHOUT\nWARRANTY OF ANY KIND, EITHER EXPRESSED OR IMPLIED, INCLUDING, BUT NOT\nLIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR\nA PARTICULAR PURPOSE.  THE ENTIRE RISK AS TO THE QUALITY AND\nPERFORMANCE OF THE PROGRAM IS WITH YOU.  SHOULD THE PROGRAM PROVE\nDEFECTIVE, YOU ASSUME THE COST OF ALL NECESSARY SERVICING, REPAIR OR\nCORRECTION.\n16. Limitation of Liability.\nIN NO EVENT UNLESS REQUIRED BY APPLICABLE LAW OR AGREED TO IN WRITING\nWILL WILL BE LIABLE TO YOU FOR DAMAGES, INCLUDING ANY GENERAL,\nSPECIAL, INCIDENTAL OR CONSEQUENTIAL DAMAGES ARISING OUT OF THE USE OR\nINABILITY TO USE THE PROGRAM (INCLUDING BUT NOT LIMITED TO LOSS OF DATA\nOR DATA RENDERED INACCURATE OR LOSSES SUSTAINED BY YOU OR THIRD\nPARTIES OR A FAILURE OF THE PROGRAM TO OPERATE WITH ANY OTHER\nPROGRAMS), EVEN IF SUCH HOLDER OR OTHER PARTY HAS BEEN ADVISED OF THE\nPOSSIBILITY OF SUCH DAMAGES.\n17. Interpretation of Sections 15 and 16.\nIf the disclaimer of warranty and limitation of liability provided\nabove cannot be given local legal effect according to their terms,\nreviewing courts shall apply local law that most closely approximates\nan absolute waiver of all civil liability in connection with the\nProgram, unless a warranty or assumption of liability accompanies a\ncopy of the Program in return for a fee.\nEND OF TERMS AND CONDITIONS\nHow to Apply These Terms to Your New Programs\nIf you develop a new program, and you want it to be of the greatest\npossible use to the public, the best way to achieve this is to make it\nfree software which everyone can redistribute and change under these terms.\nTo do so, attach the following notices to the program.  It is safest\nto attach them to the start of each source file to most effectively\nstate the exclusion of warranty; and each file should have at least\nthe \"copyright\" line and a pointer to where the full text of this\nlicense is found.\n<one line to give the program's name and a brief idea of what it does.>\nCopyright (C)   \nThis program is free software: you can redistribute it and/or modify\nit under the terms of the GNU Affero General Public License as published\nby the Free Software Foundation, either version 3 of the License, or\n(at your option) any later version.\nThis program is distributed in the hope that it will be useful,\nbut WITHOUT ANY WARRANTY; without even the implied warranty of\nMERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the\nGNU Affero General Public License for more details.\nYou should have received a copy of the GNU Affero General Public License\nalong with this program.  If not, see gnu.org.\nAlso add information on how to contact you by electronic and paper mail.\nIf your program interacts with users remotely through a computer\nnetwork, you should also make sure that it provides a way for users to\nget its source code.  For example, if your program is a web application,\nits interface could display a \"Source Code\" link that leads users to\nan archive of the code.  Of course, the ways around this are numerous,\nand the format of the source code is up to you, as long as it satisfies\nthe requirements of the Corresponding Source.\nYou should also get your employer (if you work as a programmer) or school,\nif any, to sign a \"copyright disclaimer\" for the program, if necessary.\nFor more information on this, and how to apply this and other free\nsoftware licenses, see gnu.org.\n";
 function showLicenseModal(){
   var bd = document.createElement("div");
-  bd.className = "modal-backdrop";
-  bd.innerHTML = '<div class="modal-box" style="max-width:960px;max-height:88vh;display:flex;flex-direction:column">' +
-    '<h2>Licença (LICENSE)</h2>' +
+  bd.className = "modal-backdrop holo-backdrop";
+  bd.setAttribute("data-holo-modal", "license");
+  bd.innerHTML = '<div class="modal-box help-box holo holo-thick" role="dialog" aria-modal="true" style="width:min(960px,94vw);height:88vh"><div class="help-scroll" style="display:flex;flex-direction:column"><h2>Licença (LICENSE)</h2>' +
     '<pre style="flex:1;overflow:auto;white-space:pre-wrap;word-break:break-word;font-family:var(--font-mono, monospace);font-size:12.5px;line-height:1.5;margin:8px 0 12px;padding:12px;border:1px solid var(--border, rgba(0,0,0,.15));border-radius:8px"></pre>' +
-    '<div class="modal-actions"><button data-a="close" class="primary">Fechar</button></div></div>';
+    '</div><div class="modal-actions"><button data-a="close" class="primary">Fechar</button></div></div>';
   bd.querySelector("pre").textContent = LICENSE_TEXT;
-  document.body.appendChild(bd);
-  bd.addEventListener("click", function(e){ if (e.target === bd) bd.remove(); });
-  bd.querySelector('[data-a="close"]').addEventListener("click", function(){ bd.remove(); });
+  holoModalOpen(bd);
+  bd.addEventListener("click", function(e){ if (e.target === bd) holoModalClose(bd); });
+  bd.querySelector('[data-a="close"]').addEventListener("click", function(){ holoModalClose(bd); });
 }
 document.getElementById("brandMark").addEventListener("click", showAboutModal);
 document.getElementById("btnAbout").addEventListener("click", showAboutModal);
