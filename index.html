@@ -2514,12 +2514,42 @@ function realignAttributeOwnerAfterMove(attr){
     // Região onde o atributo foi solto, em relação ao dono: em cima/embaixo ou à esquerda/direita.
     var od = computeDims(owner), ad = computeDims(attr);
     var cx = isBareAttr(attr) ? attr.x + ad.w / 2 : attr.x;
-    var nx = (cx - owner.x) / (od.w / 2), ny = (attr.y - owner.y) / (od.h / 2);
-    var side = Math.abs(ny) >= Math.abs(nx) ? (ny < 0 ? "top" : "bottom") : (nx < 0 ? "left" : "right");
+    var sideOf = function(px, py){
+      var mx = (px - owner.x) / (od.w / 2), my = (py - owner.y) / (od.h / 2);
+      return Math.abs(my) >= Math.abs(mx) ? (my < 0 ? "top" : "bottom") : (mx < 0 ? "left" : "right");
+    };
+    var side = sideOf(cx, attr.y);
     // Região diferente da dos demais -> o atributo fica onde foi solto (livre); na mesma região -> volta à fila.
-    if (side !== owner.attrAlignMode) attr.free = true; else delete attr.free;
-    delete attr.side;
+    // Pedido do usuário: se outros atributos já estão (soltos ou agrupados) nessa MESMA região nova, eles formam juntos
+    // um grupo ali -- ficam próximos uns dos outros, encostados na entidade, em vez de espalhados onde cada um foi solto.
+    var regionOf = function(x){
+      var xd = computeDims(x), xcx = isBareAttr(x) ? x.x + xd.w / 2 : x.x;
+      return sideOf(xcx, x.y);
+    };
+    if (side === owner.attrAlignMode){ delete attr.free; delete attr.side; }
+    else {
+      var mates = connectedAttributesOf(owner).filter(function(x){ return x !== attr && (x.side === side || (x.free && regionOf(x) === side)); });
+      if (mates.length){
+        attr.side = side; delete attr.free;
+        mates.forEach(function(m){ m.side = side; delete m.free; });
+      } else { attr.free = true; delete attr.side; }
+    }
+    // Pedido do usuário: ao arrastar um atributo ao longo da própria região (ex.: para a direita, ainda acima da entidade),
+    // os demais acompanham -- o grupo todo se desloca para ficar junto dele, em vez de voltar a se centralizar na entidade.
+    var dropLeft = isBareAttr(attr) ? attr.x : attr.x - ad.w / 2, dropY = attr.y;
+    owner.__dragSort = true;   // reordena pela posição horizontal onde o atributo foi solto
+    try {
     alignEntityAttributes(owner, owner.attrAlignMode, true);
+    if (side === owner.attrAlignMode && !attr.free && !attr.side){
+      var ad2 = computeDims(attr);
+      if (side === "top" || side === "bottom"){
+        var newLeft = isBareAttr(attr) ? attr.x : attr.x - ad2.w / 2;
+        if (Math.abs(dropLeft - newLeft) > 0.5){ owner.attrShiftX = (owner.attrShiftX || 0) + (dropLeft - newLeft); alignEntityAttributes(owner, owner.attrAlignMode, true); }
+      } else {
+        if (Math.abs(dropY - attr.y) > 0.5){ owner.attrShiftY = (owner.attrShiftY || 0) + (dropY - attr.y); alignEntityAttributes(owner, owner.attrAlignMode, true); }
+      }
+    }
+    } finally { owner.__dragSort = false; }
   }
 }
 function updateAttrAxisAfterDrag(attr){
@@ -3606,7 +3636,17 @@ function pointAlongPolyline(pts, f){
 // em "L" (autorrelacionamento): a pílula no meio do trecho que sai da entidade e o papel no meio
 // do trecho que chega ao losango, deslocado para FORA do "retângulo" formado pelos dois caminhos,
 // para não ficar em cima da linha nem entre as duas.
-function participationLabelSpots(pts, entityAtStart, a, b, geo){
+// Pedido do usuário: a pílula de cardinalidade fica COLADA na entidade (a uma distância fixa da borda dela),
+// não numa fração da linha -- senão, ao afastar a entidade, a pílula vai ficando quase no meio da linha.
+function pillNearEnd(p0, p1, pw){
+  var dx = p1.x - p0.x, dy = p1.y - p0.y, L = Math.hypot(dx, dy);
+  if (!L) return { x:p0.x, y:p0.y };
+  var ux = dx / L, uy = dy / L;
+  var half = Math.abs(ux) * pw / 2 + Math.abs(uy) * 9;   // meia extensão da pílula ao longo da linha
+  var d = Math.min(half + 5, L * 0.45);
+  return { x:p0.x + ux * d, y:p0.y + uy * d };
+}
+function participationLabelSpots(pts, entityAtStart, a, b, geo, pillW){
   var ep = entityAtStart ? pts : pts.slice().reverse();
   if (ep.length === 2 && geo && geo.axis){
     // Linhas paralelas do autorrelacionamento (fallback sem "L"): pílulas em alturas diferentes
@@ -3621,10 +3661,9 @@ function participationLabelSpots(pts, entityAtStart, a, b, geo){
     return { pill: pillP, role: roleP };
   }
   if (ep.length === 2){
-    var t = 0.30;
     var mx = (ep[0].x + ep[1].x) / 2, my = (ep[0].y + ep[1].y) / 2;
     return {
-      pill: { x: ep[0].x + (ep[1].x - ep[0].x) * t, y: ep[0].y + (ep[1].y - ep[0].y) * t },
+      pill: pillNearEnd(ep[0], ep[1], pillW || 40),
       role: { x: mx, y: my - 10, anchor: "middle" }
     };
   }
@@ -3670,11 +3709,11 @@ function renderEdge(edge, dimsById){
 
   var bgEl = null, txtEl = null, rtxtEl = null;
   if (edge.kind === "participation"){
-    var spots = participationLabelSpots(pts, participationEntityNode(edge, a, b) === a, a, b, geo);
+    var label = "(" + (edge.min || "0") + "," + (edge.max || "N") + ")";
+    var tw = Math.max(30, measureTextWidth(label) + 10);
+    var spots = participationLabelSpots(pts, participationEntityNode(edge, a, b) === a, a, b, geo, tw);
     var px = spots.pill.x, py = spots.pill.y;
     {
-      var label = "(" + (edge.min || "0") + "," + (edge.max || "N") + ")";
-      var tw = Math.max(30, measureTextWidth(label) + 10);
       var bg = svgEl("rect", { class:"card-pill-bg", x:px-tw/2, y:py-9, width:tw, height:18, rx:4 });
       var txt = svgEl("text", { class:"card-pill-text", x:px, y:py+1 });
       txt.textContent = label;
@@ -3700,8 +3739,8 @@ function renderEdge(edge, dimsById){
     // ponta — a mesma que aparecia junto de cada entidade no diagrama conceitual.
     if (edge.cardChild){
       var cLabel = "(" + (edge.cardChild.min || "0") + "," + (edge.cardChild.max || "N") + ")";
-      var cp = pointAlongPolyline(pts, 0.25);
       var ctw = Math.max(30, measureTextWidth(cLabel) + 10);
+      var cp = pts.length >= 2 ? pillNearEnd(pts[0], pts[1], ctw) : pointAlongPolyline(pts, 0.25);
       var cbg = svgEl("rect", { class:"card-pill-bg", x:cp.x-ctw/2, y:cp.y-9, width:ctw, height:18, rx:4 });
       var ctxt = svgEl("text", { class:"card-pill-text", x:cp.x, y:cp.y+1 });
       ctxt.textContent = cLabel;
@@ -3712,8 +3751,8 @@ function renderEdge(edge, dimsById){
     }
     if (edge.cardParent){
       var pLabel = "(" + (edge.cardParent.min || "0") + "," + (edge.cardParent.max || "N") + ")";
-      var pp = pointAlongPolyline(pts, 0.75);
       var ptw = Math.max(30, measureTextWidth(pLabel) + 10);
+      var pp = pts.length >= 2 ? pillNearEnd(pts[pts.length - 1], pts[pts.length - 2], ptw) : pointAlongPolyline(pts, 0.75);
       var pbg = svgEl("rect", { class:"card-pill-bg", x:pp.x-ptw/2, y:pp.y-9, width:ptw, height:18, rx:4 });
       var ptxt = svgEl("text", { class:"card-pill-text", x:pp.x, y:pp.y+1 });
       ptxt.textContent = pLabel;
@@ -3746,10 +3785,10 @@ function updateConnectedEdgeDom(nodeId){
     refs.line.setAttribute("points", ptsAttr);
     refs.hit.setAttribute("points", ptsAttr);
     if (edge.kind === "participation"){
-      var spots = participationLabelSpots(pts, participationEntityNode(edge, a, b) === a, a, b, geo);
+      var label = "(" + (edge.min || "0") + "," + (edge.max || "N") + ")";
+      var tw = Math.max(30, measureTextWidth(label) + 10);
+      var spots = participationLabelSpots(pts, participationEntityNode(edge, a, b) === a, a, b, geo, tw);
       if (refs.bg && refs.txt){
-        var label = "(" + (edge.min || "0") + "," + (edge.max || "N") + ")";
-        var tw = Math.max(30, measureTextWidth(label) + 10);
         refs.bg.setAttribute("x", spots.pill.x - tw/2); refs.bg.setAttribute("y", spots.pill.y - 9); refs.bg.setAttribute("width", tw);
         refs.txt.setAttribute("x", spots.pill.x); refs.txt.setAttribute("y", spots.pill.y + 1);
       }
@@ -3761,15 +3800,15 @@ function updateConnectedEdgeDom(nodeId){
     if (edge.kind === "fk"){
       if (refs.bgChild && refs.txtChild && edge.cardChild){
         var cLabel = "(" + (edge.cardChild.min || "0") + "," + (edge.cardChild.max || "N") + ")";
-        var cp = pointAlongPolyline(pts, 0.25);
         var ctw = Math.max(30, measureTextWidth(cLabel) + 10);
+        var cp = pts.length >= 2 ? pillNearEnd(pts[0], pts[1], ctw) : pointAlongPolyline(pts, 0.25);
         refs.bgChild.setAttribute("x", cp.x - ctw/2); refs.bgChild.setAttribute("y", cp.y - 9); refs.bgChild.setAttribute("width", ctw);
         refs.txtChild.setAttribute("x", cp.x); refs.txtChild.setAttribute("y", cp.y + 1);
       }
       if (refs.bgParent && refs.txtParent && edge.cardParent){
         var pLabel = "(" + (edge.cardParent.min || "0") + "," + (edge.cardParent.max || "N") + ")";
-        var pp = pointAlongPolyline(pts, 0.75);
         var ptw = Math.max(30, measureTextWidth(pLabel) + 10);
+        var pp = pts.length >= 2 ? pillNearEnd(pts[pts.length - 1], pts[pts.length - 2], ptw) : pointAlongPolyline(pts, 0.75);
         refs.bgParent.setAttribute("x", pp.x - ptw/2); refs.bgParent.setAttribute("y", pp.y - 9); refs.bgParent.setAttribute("width", ptw);
         refs.txtParent.setAttribute("x", pp.x); refs.txtParent.setAttribute("y", pp.y + 1);
       }
@@ -4131,6 +4170,13 @@ function attachNodeHandlers(g, node){
             svgDy = snapValue(anchorSp.y + svgDy) - anchorSp.y;
           }
         }
+        // Alinhamento com os vizinhos (centro na mesma linha/coluna), com guia tracejada; Alt solta.
+        var alignGuides = [];
+        if (!ev.altKey && ALIGN_DRAG_TYPES[node.type] && startPositions[node.id]){   // vale também com as caixas 15º/45º ligadas
+          var alRes = alignDraggedToNeighbors(node, startPositions[node.id], svgDx, svgDy, groupIdSet);
+          svgDx = alRes.dx; svgDy = alRes.dy; alignGuides = alRes.guides;
+        }
+        drawAlignGuides(alignGuides);
         // Move só o grafismo (transform) e reposiciona as arestas ligadas, sem recriar o DOM —
         // recriar a cada pixel (render() completo) destruiria os elementos "g" arrastados e
         // derrubaria a captura do ponteiro, fazendo o arraste "pular" a cada movimento.
@@ -4152,6 +4198,7 @@ function attachNodeHandlers(g, node){
       document.removeEventListener("pointermove", onMove);
       document.removeEventListener("pointerup", finish);
       document.removeEventListener("pointercancel", finish);
+      drawAlignGuides([]);
       if (!moved){
         handleNodeClick(node, ev ? ev.shiftKey : false, ev);
       } else {
@@ -4964,6 +5011,51 @@ function attrReach(node, side, otherHalfH){
   });
   return best;
 }
+// ---------- alinhamento ao arrastar (pedido do usuário) ----------
+// Ao arrastar uma entidade, relacionamento, generalização, tabela ou anotação, o objeto "gruda" no alinhamento
+// (centro na mesma linha ou na mesma coluna) dos objetos vizinhos que estiverem perto, e uma guia tracejada
+// mostra com quem ficou alinhado. Segurar Alt solta o alinhamento (e a grade) durante o arraste.
+var ALIGN_DRAG_TYPES = { entity:1, relationship:1, generalization:1, table:1, note:1 };
+var ALIGN_SNAP_PX = 8;   // distância (em pixels da tela) a partir da qual o objeto gruda no alinhamento
+var alignGuidesGroup = null;
+function drawAlignGuides(guides){
+  if (!alignGuidesGroup){
+    alignGuidesGroup = svgEl("g", { id:"alignGuidesGroup", "pointer-events":"none" });
+    stageEl.appendChild(alignGuidesGroup);
+  }
+  while (alignGuidesGroup.firstChild) alignGuidesGroup.removeChild(alignGuidesGroup.firstChild);
+  (guides || []).forEach(function(g){
+    alignGuidesGroup.appendChild(svgEl("line", { x1:g.x1, y1:g.y1, x2:g.x2, y2:g.y2, stroke:"#d6336c", "stroke-width":1.2, "stroke-dasharray":"5 4", "vector-effect":"non-scaling-stroke" }));
+  });
+}
+function alignDraggedToNeighbors(node, startPos, svgDx, svgDy, groupIdSet){
+  var d0 = computeDims(node), off = centerX(node, d0) - node.x;
+  var thr = ALIGN_SNAP_PX / stageScale().sc;
+  var cands = state.nodes.filter(function(n){ return ALIGN_DRAG_TYPES[n.type] && !groupIdSet[n.id]; }).map(function(n){
+    var d = computeDims(n); return { cx: centerX(n, d), cy: n.y, hw: d.w / 2, hh: d.h / 2 };
+  });
+  var cx = startPos.x + svgDx + off, cy = startPos.y + svgDy;
+  var bx = null, by = null;
+  cands.forEach(function(c){
+    var ddx = c.cx - cx, ddy = c.cy - cy;
+    if (Math.abs(ddx) < thr && (bx === null || Math.abs(ddx) < Math.abs(bx))) bx = ddx;
+    if (Math.abs(ddy) < thr && (by === null || Math.abs(ddy) < Math.abs(by))) by = ddy;
+  });
+  if (bx !== null){ svgDx += bx; cx += bx; }
+  if (by !== null){ svgDy += by; cy += by; }
+  var guides = [], PAD = 12;
+  if (bx !== null){
+    var y1 = cy - d0.h / 2, y2 = cy + d0.h / 2;
+    cands.forEach(function(c){ if (Math.abs(c.cx - cx) < 0.5){ y1 = Math.min(y1, c.cy - c.hh); y2 = Math.max(y2, c.cy + c.hh); } });
+    guides.push({ x1:cx, y1:y1 - PAD, x2:cx, y2:y2 + PAD });
+  }
+  if (by !== null){
+    var x1 = cx - d0.w / 2, x2 = cx + d0.w / 2;
+    cands.forEach(function(c){ if (Math.abs(c.cy - cy) < 0.5){ x1 = Math.min(x1, c.cx - c.hw); x2 = Math.max(x2, c.cx + c.hw); } });
+    guides.push({ x1:x1 - PAD, y1:cy, x2:x2 + PAD, y2:cy });
+  }
+  return { dx: svgDx, dy: svgDy, guides: guides };
+}
 function layoutKeepingDirections(){
   var selected = Array.from(selectedNodeIds).map(getNode).filter(Boolean);
   var S = (selected.length ? selected : state.nodes).filter(function(n){
@@ -5033,12 +5125,38 @@ function layoutKeepingDirections(){
       ea = { before: ea.before, after: attrReach(na, 1, orig[second].h / 2) };
       eb = { before: attrReach(nb, -1, orig[first].h / 2), after: eb.after };
     }
-    var need = (horiz ? BASE.h : BASE.v) + Math.max(0, ea.after - halfA) + Math.max(0, eb.before - halfB);
+    // Os atributos só precisam de folga própria (avanço + margem); o vão base (pílula de cardinalidade) NÃO se soma a ela,
+    // senão um atributo que avança numa das pontas deixa essa ligação muito mais longa que a do outro lado.
+    var attrExtra = Math.max(0, ea.after - halfA) + Math.max(0, eb.before - halfB);
+    var need = Math.max(horiz ? BASE.h : BASE.v, attrExtra + 20);
     // Ligação de chave estrangeira tem uma pílula de cardinalidade em CADA ponta (a 25% e a 75% da linha):
     // na horizontal o vão precisa ser largo o bastante para as duas pílulas não se tocarem.
-    if (e.kind === "fk") need = Math.max(need, horiz ? 76 : 64);
+    if (e.kind === "fk") need = Math.max(need, horiz ? 98 : 64);
     // Pedido do usuário: entidades e relacionamentos muito afastados -- cada ligação usa a SUA folga (não mais a maior de todas).
     needOf[a + "|" + b] = need; needOf[b + "|" + a] = need;
+  });
+  // Pedido do usuário: as entidades ligadas ao mesmo relacionamento (ou entidade associativa) ficam à MESMA distância
+  // dele, em cada eixo -- todas as ligações do objeto no mesmo eixo usam a maior das folgas exigidas.
+  var axisLinks = {};
+  links.forEach(function(e){
+    [e.from, e.to].forEach(function(cid){
+      var cn = getNode(cid);
+      if (!cn || cn.type !== "relationship") return;
+      var other = cid === e.from ? e.to : e.from;
+      var ax = isH(cid, other) ? "h" : "v";
+      var key = cid + "|" + ax;
+      (axisLinks[key] = axisLinks[key] || []).push(cid + "|" + other);
+    });
+  });
+  Object.keys(axisLinks).forEach(function(key){
+    var ks = axisLinks[key];
+    if (ks.length < 2) return;
+    var mx = 0;
+    ks.forEach(function(k){ mx = Math.max(mx, needOf[k] || 0); });
+    ks.forEach(function(k){
+      needOf[k] = mx;
+      var parts = k.split("|"); needOf[parts[1] + "|" + parts[0]] = mx;
+    });
   });
   var gapFor = function(p, k, horiz){ var v = needOf[p + "|" + k]; return v === undefined ? (horiz ? D.h : D.v) : v; };
   var placed = {}, count = 0;
@@ -5489,9 +5607,17 @@ function placeAttributeOnNode(target, kind, stickyAdd, keepTargetSelected, isKey
 //      (pedido repetido duas vezes seguidas): relacionamento 35/3 -> 35/6 (~5.83) -> 35/12 (~2.92).
 var ATTR_ALIGN_GAP_ENTITY = 35 / 3;         // entidade -> atributo: ~11.7 (era 17.5; "gostaria que os atributos ficassem mais próximos")
 var ATTR_ALIGN_GAP_RELATIONSHIP = 35 / 12;  // relacionamento -> atributo: ~2.92
-function attrAlignGapFor(node){ return node.type === "relationship" ? ATTR_ALIGN_GAP_RELATIONSHIP : ATTR_ALIGN_GAP_ENTITY; }
+// Entidade associativa: os atributos ficam no retângulo (a entidade), então o primeiro atributo sai mais afastado dele
+// (os demais seguem a partir dele); o vão de um relacionamento comum (losango) era pequeno demais e ficava colado.
+var ATTR_ALIGN_GAP_ASSOCIATIVE = 12;
+function attrAlignGapFor(node){
+  if (node.type === "relationship" && node.associative) return ATTR_ALIGN_GAP_ASSOCIATIVE;
+  return node.type === "relationship" ? ATTR_ALIGN_GAP_RELATIONSHIP : ATTR_ALIGN_GAP_ENTITY;
+}
 var ATTR_ALIGN_ROW_GAP = 4;   // espaço entre atributos empilhados, em qualquer um dos quatro modos
-var ATTR_ALIGN_BORDER_GAP = 5; // espaço entre os pontos vizinhos da borda, em "top"/"bottom", quando cabem soltos (ver borderXs)
+var ATTR_ALIGN_BORDER_GAP = 3;
+var ATTR_ALIGN_RIGHT_MARGIN = 6;   // "top"/"bottom": distância entre o ponto de saída do atributo mais à direita e a quina direita da entidade
+var ATTR_STAIR_STEP = 14;      // "top"/"bottom": distância horizontal entre os pontos de saída de atributos vizinhos (escada bem junta) // espaço entre os pontos vizinhos da borda, em "top"/"bottom", quando cabem soltos (ver borderXs)
 var ATTR_ALIGN_BORDER_MARGIN = 14; // margem entre o ponto mais externo e a quina da entidade, só quando o grupo não cabe solto e precisa espalhar pela largura dela
 function alignEntityAttributes(entity, mode, keepSides){
   var all = connectedAttributesOf(entity);
@@ -5499,7 +5625,7 @@ function alignEntityAttributes(entity, mode, keepSides){
   // Pedido do usuário: um atributo arrastado para uma região diferente dos demais (ex.: os demais acima e ele à
   // direita) não é reorganizado ("free"); os outros continuam no mesmo sentido de antes. Um comando explícito de
   // alinhamento (menu, Ctrl+AE/AD/AC/AB) reorganiza tudo de novo; keepSides=true preserva os atributos livres.
-  if (!keepSides) all.forEach(function(x){ delete x.side; delete x.free; });
+  if (!keepSides){ all.forEach(function(x){ delete x.side; delete x.free; }); delete entity.attrShiftX; delete entity.attrShiftY; }
   // Atributo "livre" (solto numa região diferente dos demais) não é reorganizado: fica onde o usuário o deixou.
   all = all.filter(function(x){ return !x.free; });
   if (!all.length){ return true; }
@@ -5537,6 +5663,12 @@ function alignAttrGroup(entity, attrs, mode, sameModeAsBefore){
     // lembrada é usada como está.
     baseOrder = baseOrder.slice().sort(function(p, q){
       if (mode === "left" || mode === "right") return p.y - q.y;
+      // "top"/"bottom": as fileiras são sobrepostas na vertical, então a ordem vem da posição HORIZONTAL (o mais à direita é o
+      // mais PRÓXIMO da entidade, o mais à esquerda o mais distante), do mesmo jeito que a escada é montada.
+      if (entity.__dragSort){
+        var px = isBareAttr(p) ? p.x : p.x - computeDims(p).w / 2, qx = isBareAttr(q) ? q.x : q.x - computeDims(q).w / 2;
+        if (Math.abs(px - qx) > 1) return qx - px;
+      }
       return Math.abs(p.y - entity.y) - Math.abs(q.y - entity.y);
     });
   }
@@ -5577,16 +5709,37 @@ function alignAttrGroup(entity, attrs, mode, sameModeAsBefore){
     // PRÓXIMO -- ou seja, sempre o inverso da ordem em que os atributos foram ligados a ela (ver o
     // comentário grande mais abaixo, sobre "order"/"borderIdx", que explica por quê).
     var farToNear = dimsList.map(function(_, k){ return k; }).reverse();
-    var widths = farToNear.map(function(k){ return dimsList[k].w; });
+    // Pedido do usuário: os atributos ficam BEM próximos na horizontal -- cada um fica só ATTR_STAIR_STEP à direita do anterior
+    // (em escada, cada um na sua fileira), em vez de lado a lado pela largura inteira de cada caixa.
+    var widths = farToNear.map(function(k){ return Math.max(1, ATTR_STAIR_STEP - ATTR_ALIGN_BORDER_GAP); });
     var naturalSpan = widths.reduce(function(s, w){ return s + w; }, 0) + ATTR_ALIGN_BORDER_GAP * (widths.length - 1);
     var usableW = Math.max(0, entityDims.w - 2 * ATTR_ALIGN_BORDER_MARGIN);
+    // Pedido do usuário: os atributos ficam PRÓXIMOS uns dos outros, centralizados na entidade, mesmo quando o grupo é
+    // mais largo que ela (antes, aí eram espalhados pelas pontas da entidade, bem separados).
+    // Pedido do usuário: ao alinhar, o grupo fica o mais à DIREITA possível -- o atributo mais próximo sai perto da quina
+    // direita da entidade e os demais ficam colados atrás dele, à esquerda (em vez de centralizados).
+    var stairStartX = entity.x + entityDims.w / 2 - ATTR_ALIGN_RIGHT_MARGIN - (widths.length - 1) * ATTR_STAIR_STEP;
+    var compactXs = null;
     if (widths.length === 1 || naturalSpan <= usableW){
-      var bx = entity.x - naturalSpan / 2;
-      borderXs = widths.map(function(w){
+      var bx = stairStartX;
+      compactXs = widths.map(function(w){
         var x = snapToGrid ? snapValue(bx) : bx;
         bx += w + ATTR_ALIGN_BORDER_GAP;
         return x;
       });
+    } else {
+      // Mais largos que a entidade: ainda assim ficam juntos (centralizados) enquanto o ponto de saída de CADA um
+      // (o canto esquerdo da caixa) continuar sobre a largura da entidade -- as linhas seguem retas e sem se cruzar.
+      var bx2 = stairStartX, ok = true, xs2 = [];
+      widths.forEach(function(w){
+        var x2 = snapToGrid ? snapValue(bx2) : bx2;
+        if (x2 < entity.x - entityDims.w / 2 - ATTR_ALIGN_BORDER_MARGIN || x2 > entity.x + entityDims.w / 2 - 2) ok = false;   // folga de uma margem à esquerda: a linha só fica levemente inclinada
+        xs2.push(x2); bx2 += w + ATTR_ALIGN_BORDER_GAP;
+      });
+      if (ok || entity.attrShiftX) compactXs = xs2;
+    }
+    if (compactXs){
+      borderXs = compactXs;
     } else {
       var startX = entity.x - usableW / 2;
       borderXs = widths.map(function(_, i){
@@ -5594,6 +5747,11 @@ function alignAttrGroup(entity, attrs, mode, sameModeAsBefore){
         return snapToGrid ? snapValue(x) : x;
       });
     }
+  }
+  // Deslocamento do grupo principal (o usuário arrastou um atributo ao longo da região; os demais o acompanham).
+  var isMainGroup = mode === entity.attrAlignMode;
+  if (isMainGroup && entity.attrShiftX && borderXs){
+    borderXs = borderXs.map(function(bxv){ var nv = bxv + entity.attrShiftX; return snapToGrid ? snapValue(nv) : nv; });
   }
   // O espaço entre um atributo e o próximo usa a altura real de cada um (ATTR_ALIGN_ROW_GAP só
   // preenche a folga entre eles), em vez de um espaçamento fixo -- assim atributos simples (mais
@@ -5611,9 +5769,16 @@ function alignAttrGroup(entity, attrs, mode, sameModeAsBefore){
     }
     return compositeBlockHeight(a);
   });
-  var totalH = hEffList.reduce(function(sum, h){ return sum + h; }, 0) + ATTR_ALIGN_ROW_GAP * (attrs.length - 1);
+  // Pedido do usuário: em "top"/"bottom" os atributos ficam BEM próximos uns dos outros. Como cada caixa fica toda à
+  // direita da anterior (ver borderXs), as linhas podem se sobrepor na vertical: o degrau entre uma fileira e a seguinte é só
+  // uma fração da altura, em vez da altura inteira.
+  var tightRows = false;   // as fileiras mantêm a altura inteira (a aproximação pedida é na HORIZONTAL, ver ATTR_STAIR_STEP)
+  var rowStep = function(h){ return tightRows ? Math.max(6, Math.round(h * 0.4)) : h + ATTR_ALIGN_ROW_GAP; };
+  var totalH = tightRows
+    ? (hEffList.reduce(function(m, h){ return Math.max(m, h); }, 0) + hEffList.slice(1).reduce(function(sum, h){ return sum + rowStep(h); }, 0))
+    : hEffList.reduce(function(sum, h){ return sum + h; }, 0) + ATTR_ALIGN_ROW_GAP * (attrs.length - 1);
   var y;
-  if (mode === "left" || mode === "right") y = entity.y - totalH / 2; // coluna centralizada na altura da entidade
+  if (mode === "left" || mode === "right") y = entity.y - totalH / 2 + ((isMainGroup && entity.attrShiftY) || 0); // coluna centralizada na altura da entidade (ou deslocada pelo arraste)
   else if (mode === "top") y = entity.y - entityDims.h / 2 - attrGap - totalH; // termina logo acima da entidade
   else y = entity.y + entityDims.h / 2 + attrGap; // "bottom": começa logo abaixo da entidade
   // Em "top"/"bottom", o PRIMEIRO atributo (na ordem em que foi ligado à entidade) é sempre o mais
@@ -5642,7 +5807,7 @@ function alignAttrGroup(entity, attrs, mode, sameModeAsBefore){
     a.x = isBareAttr(a) ? x : x + d.w / 2;
     var hEff = hEffList[srcIdx];
     a.y = y + hEff / 2;
-    y += hEff + ATTR_ALIGN_ROW_GAP;
+    y += rowStep(hEff);
     // "left"/"right": coluna ao lado da entidade -> linha horizontal, na mesma altura do nome.
     // "top"/"bottom": coluna acima/abaixo -> linha vertical, saindo do canto esquerdo do atributo
     // (mesma borda usada pro alinhamento) -- ver attrVerticalLeftPoint em renderEdge.
@@ -7566,6 +7731,9 @@ function normalizeLoadedState(parsed){
       // reorganizar o grupo inteiro ao incluir um novo atributo ou reabrir o menu "Organizar".
       lineAxis: (n.lineAxis === "h" || n.lineAxis === "v") ? n.lineAxis : undefined,
       free: n.free ? true : undefined,
+      side: (n.side === "top" || n.side === "bottom" || n.side === "left" || n.side === "right") ? n.side : undefined,
+      attrShiftX: n.attrShiftX ? n.attrShiftX : undefined,
+      attrShiftY: n.attrShiftY ? n.attrShiftY : undefined,
       attrAlignMode: ["top","bottom","left","right"].indexOf(n.attrAlignMode) !== -1 ? n.attrAlignMode : undefined,
       attrOrderIds: Array.isArray(n.attrOrderIds) ? n.attrOrderIds.slice() : undefined
     }, {});
