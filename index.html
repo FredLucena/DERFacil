@@ -322,19 +322,22 @@
   aside.toolbar .toolbar-pin-row,
   aside.toolbar .dbms-select{ text-shadow:0 1px 0 var(--emb-hi), 0 -1px 0 var(--emb-lo); }
   aside.toolbar .tbtn svg{ filter:drop-shadow(0 1px 0 var(--emb-hi)) drop-shadow(0 -1px 0 var(--emb-lo)); }
-  aside.toolbar .tbtn{
-    background:var(--emb-well); border-color:transparent;
-    box-shadow:inset 0 2px 3px var(--emb-in), inset 0 -1px 0 var(--emb-hi);
+  /* Pedido do usuário: todos os objetos de uma MESMA CATEGORIA ficam dentro de um único baixo relevo -- o grupo inteiro
+     (título + botões) é uma só cavidade rebaixada; os botões dentro dela ficam planos. */
+  aside.toolbar .tgroup:not(.dbms-group){
+    padding:8px 6px 6px; border-radius:11px; background:var(--emb-well);
+    box-shadow:inset 0 2px 5px var(--emb-in), inset 0 -1px 0 var(--emb-hi);
   }
-  aside.toolbar .tbtn:hover{ background:color-mix(in srgb, var(--emb-well) 60%, var(--surface-2)); box-shadow:inset 0 2px 4px var(--emb-in), inset 0 -1px 0 var(--emb-hi); }
-  aside.toolbar .tbtn.active{ box-shadow:inset 0 3px 5px var(--emb-in), inset 0 -1px 0 var(--emb-hi); }
+  aside.toolbar .tbtn{ background:transparent; border-color:transparent; box-shadow:none; }
+  aside.toolbar .tbtn:hover{ background:color-mix(in srgb, var(--surface) 55%, transparent); box-shadow:0 1px 0 var(--emb-hi), 0 0 0 1px var(--emb-well); }
+  aside.toolbar .tbtn.active{ box-shadow:inset 0 2px 3px var(--emb-in), inset 0 -1px 0 var(--emb-hi); }
   aside.toolbar .dbms-select{ background:var(--emb-well); box-shadow:inset 0 2px 3px var(--emb-in), inset 0 -1px 0 var(--emb-hi); }
   aside.toolbar .tgroup-label{ box-shadow:none; }
   /* Pedido do usuário: ao apontar o mouse para um objeto da barra, o SÍMBOLO é destacado -- azul NEON no modo escuro e
-     BRANCO no modo claro (com um contorno fino escuro só para o branco não sumir no fundo claro). */
+     AMARELO no modo claro (com um contorno fino escuro só para o amarelo não sumir no fundo claro). */
   aside.toolbar .tbtn .ic-stroke{ transition:stroke .15s ease; }
   aside.toolbar .tbtn svg{ transition:filter .15s ease; }
-  aside.toolbar .tbtn:hover .ic-stroke, aside.toolbar .tbtn:focus-visible .ic-stroke{ stroke:#ffffff; stroke-width:1.9; }
+  aside.toolbar .tbtn:hover .ic-stroke, aside.toolbar .tbtn:focus-visible .ic-stroke{ stroke:#ffd000; stroke-width:1.9; }
   aside.toolbar .tbtn:hover svg, aside.toolbar .tbtn:focus-visible svg{
     filter:drop-shadow(0 0 1px rgba(40,30,10,.75)) drop-shadow(0 1px 2px rgba(40,30,10,.45));
   }
@@ -352,7 +355,6 @@
   :root[data-theme="dark"] aside.toolbar .tbtn:focus-visible svg{
     filter:drop-shadow(0 0 2px #19d3ff) drop-shadow(0 0 5px rgba(25,211,255,.95)) drop-shadow(0 0 10px rgba(0,140,255,.75));
   }
-  aside.toolbar .tgroup.dbms-group{ box-shadow:0 1px 0 var(--emb-hi); border-bottom-color:var(--emb-lo); }
   aside.toolbar .toolbar-pin-row{ border-top-color:var(--emb-lo); box-shadow:inset 0 1px 0 var(--emb-hi); }
   .toolbar-inner{
     flex:1; min-height:0; overflow-y:auto;
@@ -367,7 +369,7 @@
   /* Pedido do usuário: títulos das categorias (e o botão "Sobre") em negrito -- peso 800 e cor
      do texto principal, já que o 600 em cinza claro de antes quase não se distinguia. */
   .dbms-select{ width:100%; box-sizing:border-box; padding:5px 6px; font:inherit; font-size:13px; border:1px solid var(--border-soft); border-radius:6px; background:var(--surface); color:var(--ink); cursor:pointer; }
-  .tgroup.dbms-group{ padding-bottom:9px; margin-bottom:4px; border-bottom:1px solid var(--border-soft); }
+  .tgroup.dbms-group{ padding-bottom:9px; margin-bottom:4px; }   /* sem linha de separação (pedido do usuário) */
   .tgroup-label{
     font-size:10.5px; font-weight:800; letter-spacing:.08em; text-transform:uppercase;
     color:var(--ink); padding:0 2px;
@@ -1294,7 +1296,6 @@
         Gerenciar restrições
       </button>
     </div>
-    <hr class="tdiv">
     <div class="tgroup">
       <div class="tgroup-label">Alinhar</div>
       <div class="grid-angle-row">
@@ -4341,7 +4342,7 @@ function attachNodeHandlers(g, node){
         // vizinho (que não está sendo movido junto) forme um ângulo múltiplo de 45º com ele. Se
         // houver dois vizinhos, procura o ponto em que as duas linhas ficam em 45º ao mesmo tempo.
         var angleLocked = false;
-        if ((angle45 || angle15) && lineNbrs.length && startPositions[node.id]){
+        if (!ev.altKey && (angle45 || angle15) && lineNbrs.length && startPositions[node.id]){   // Alt solta também o ângulo
           var asp = startPositions[node.id];
           var c45 = constrainTo45(lineNbrs, { x: asp.x + svgDx, y: asp.y + svgDy }, angle15 ? 15 : 45);
           if (c45){ svgDx = c45.x - asp.x; svgDy = c45.y - asp.y; angleLocked = true; }
@@ -4397,7 +4398,7 @@ function attachNodeHandlers(g, node){
         // mesma fileira/coluna.)
         // Pedido do usuário: ao mover um atributo, os demais do mesmo dono são reorganizados (o atributo
         // movido entra na posição da fila correspondente ao ponto onde foi solto).
-        if (node.type === "attribute") realignAttributeOwnerAfterMove(node);
+        if (node.type === "attribute" && !(ev && ev.altKey)) realignAttributeOwnerAfterMove(node);   // Alt: o atributo fica onde foi solto
         render();
       }
     }
@@ -7587,7 +7588,7 @@ function updatePanel(){
       '<p>Selecione uma entidade, relacionamento, atributo, generalização ou conexão no quadro para editar seus detalhes aqui.</p>' +
       '<p>Use os botões à esquerda para adicionar elementos e "Conectar" para ligá-los.</p>' +
       '<p>Dica: arraste um laço ao redor de vários elementos (ou Shift+clique) para selecioná-los — depois é só arrastar um deles para mover todos juntos, ou excluir todos de uma vez.</p>' +
-      '<p>Dica: os elementos encaixam nos pontos da grade ao arrastar. Segure Alt para mover livremente sem encaixar.</p>' +
+      '<p>Dica: os elementos encaixam nos pontos da grade ao arrastar. Segure Alt ao arrastar para mover livremente: sem encaixe na grade, sem alinhamento com os vizinhos, sem travar nos ângulos de 15º/45º e, nos atributos, sem reorganização ao soltar.</p>' +
       '<p>Dica: segure Ctrl (ou Cmd no Mac) ao clicar num botão da barra à esquerda, como "Entidade", "Atributo" ou "Conectar", para "fixar" a ferramenta e incluir vários elementos seguidos, sem precisar clicar no botão de novo a cada um.</p>' +
       modeShortcutHintHtml() +
       '</div>';
