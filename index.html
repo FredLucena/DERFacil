@@ -462,6 +462,8 @@
     font-family:var(--font-body); fill:var(--note-ink);
     pointer-events:none; user-select:none; white-space:pre;
   }
+  .note-color-item{ display:inline-flex; align-items:center; gap:6px; font-size:12px; color:var(--ink-soft); }
+  .note-color-item input[type=color]{ width:34px; height:26px; padding:0; border:1px solid var(--border); border-radius:5px; background:none; cursor:pointer; }
   .note-resize-handle{ fill:var(--surface); stroke:var(--note-ink); stroke-width:1.4; cursor:nwse-resize; }
   .node-label{
     font-family:var(--font-body); font-size:12.5px; font-weight:500; fill:var(--ink);
@@ -2090,8 +2092,31 @@ function svgEl(tag, attrs){
 }
 
 var measureCtx = document.createElement("canvas").getContext("2d");
-function measureTextWidth(text){
-  measureCtx.font = "500 12.5px 'Public Sans', sans-serif";
+// Fontes que o usuário pode escolher para o texto de um objeto (chave -> pilha CSS).
+var OBJ_FONTS = {
+  arial: ["Arial", "Arial, Helvetica, sans-serif"], verdana: ["Verdana", "Verdana, Geneva, sans-serif"],
+  trebuchet: ["Trebuchet MS", "'Trebuchet MS', Helvetica, sans-serif"], tahoma: ["Tahoma", "Tahoma, Geneva, sans-serif"],
+  times: ["Times New Roman", "'Times New Roman', Times, serif"], georgia: ["Georgia", "Georgia, serif"],
+  courier: ["Courier New", "'Courier New', Courier, monospace"], comic: ["Comic Sans MS", "'Comic Sans MS', 'Comic Sans', cursive"]
+};
+// A aparência é por TIPO de objeto: configurar uma entidade vale para todas as entidades (e para as novas). Fica em
+// state.typeStyles[chave]; chaves: entity, relationship, associative, attribute, generalization.
+function typeStyleKey(node){
+  if (node.type === "relationship" && node.associative) return "associative";
+  if (node.type === "attribute" && node.isKey && !cannotBeKey(node)) return "attributeKey";   // atributo determinante (identificador)
+  return node.type;
+}
+function styleOf(node){ return (state && state.typeStyles && state.typeStyles[typeStyleKey(node)]) || {}; }
+// Cores (texto e fundo) valem só para o modo atual: ficam em st.light / st.dark, e cada modo usa as suas.
+function themeColors(st){ return (st && st[isDarkTheme ? "dark" : "light"]) || {}; }
+var OBJ_FONT_DEFAULT = 12.5, OBJ_FONT_MIN = 8, OBJ_FONT_MAX = 40;
+function objFontSize(node){ var v = node ? Number(styleOf(node).fontSize) : 0; return v >= OBJ_FONT_MIN && v <= OBJ_FONT_MAX ? v : OBJ_FONT_DEFAULT; }
+function objFontStack(node){ var st = node ? styleOf(node) : {}; return st.fontFamily && OBJ_FONTS[st.fontFamily] ? OBJ_FONTS[st.fontFamily][1] : null; }
+function measureTextWidth(text, node){
+  var fam = objFontStack(node) || "'Public Sans', sans-serif";
+  var sty = node ? styleOf(node) : {};
+  var wt = sty.fontBold === true ? "700" : (sty.fontBold === false ? "400" : "500");
+  measureCtx.font = (sty.fontItalic ? "italic " : "") + wt + " " + objFontSize(node) + "px " + fam;
   return measureCtx.measureText(text || "").width;
 }
 function measureNoteTextWidth(text, fontStr){
@@ -2858,15 +2883,18 @@ function computeDims(node){
     var th2 = TABLE_HEADER_H + rowsH + 8;
     return { w:tw2, h:th2, cols:cols };
   }
-  var d = isBareAttr(node) ? DIMS.attributeBare : DIMS[node.type];
-  var tw = measureTextWidth(node.name);
+  var d0 = isBareAttr(node) ? DIMS.attributeBare : DIMS[node.type];
+  // Fonte maior que o padrão: a altura do objeto cresce na mesma proporção (a largura já segue o texto medido).
+  var fScale = Math.max(1, objFontSize(node) / OBJ_FONT_DEFAULT);
+  var d = fScale > 1 ? { minW:d0.minW, h:Math.round(d0.h * fScale), pad:d0.pad } : d0;
+  var tw = measureTextWidth(node.name, node);
   var w = Math.max(d.minW, Math.ceil(tw) + d.pad);
   // Entidade associativa: o retângulo envolve o losango (que mantém o tamanho de um relacionamento).
   if (node.type === "relationship" && node.associative){
     // Entidade associativa: o nome do RELACIONAMENTO fica no losango; o nome da ENTIDADE (entityName) fica numa faixa no
     // topo do retângulo. O losango continua centralizado no retângulo (faixa de mesma altura embaixo).
     var en = (node.entityName || "").trim();
-    var boxW = Math.max(w + ASSOC_PAD_W, en ? Math.ceil(measureTextWidth(en)) + 20 : 0);
+    var boxW = Math.max(w + ASSOC_PAD_W, en ? Math.ceil(measureTextWidth(en, node)) + 20 : 0);
     return { w:boxW, h:d.h + ASSOC_PAD_H + ASSOC_NAME_H * 2, innerW:w, innerH:d.h, hasEntityName:!!en };
   }
   return { w:w, h:d.h };
@@ -4000,6 +4028,25 @@ function updateConnectedEdgeDom(nodeId){
   });
 }
 
+// Estilo escolhido pelo usuário para um objeto (cor de fundo, fonte, estilo e cor do texto): vira um atributo "style"
+// inline, que vence as classes de tema; sem escolha, nada muda.
+function withObjFill(attrs, node){
+  var sty = themeColors(styleOf(node));
+  if (sty.fillColor) attrs.style = "fill:" + sty.fillColor;
+  return attrs;
+}
+function withObjText(attrs, node){
+  var st = "", sty = styleOf(node), cols = themeColors(sty);
+  if (Number(sty.fontSize) >= OBJ_FONT_MIN && Number(sty.fontSize) <= OBJ_FONT_MAX) st += "font-size:" + Number(sty.fontSize) + "px;";
+  var fam = objFontStack(node);
+  if (fam) st += "font-family:" + fam + ";";
+  if (sty.fontBold === true) st += "font-weight:700;"; else if (sty.fontBold === false) st += "font-weight:400;";
+  if (sty.fontItalic) st += "font-style:italic;";
+  if (sty.fontUnderline === true) st += "text-decoration:underline;"; else if (sty.fontUnderline === false) st += "text-decoration:none;";
+  if (cols.textColor) st += "fill:" + cols.textColor + ";";
+  if (st) attrs.style = st;
+  return attrs;
+}
 function renderNode(node, dims){
   var g = svgEl("g", { class:"node-g" });
   var selected = selectedNodeIds.has(node.id);
@@ -4007,25 +4054,25 @@ function renderNode(node, dims){
   var cx = centerX(node, dims);
 
   if (node.type === "entity"){
-    g.appendChild(svgEl("rect", { class:"shape-entity", x:node.x-dims.w/2, y:node.y-dims.h/2, width:dims.w, height:dims.h, rx:5 }));
+    g.appendChild(svgEl("rect", withObjFill({ class:"shape-entity", x:node.x-dims.w/2, y:node.y-dims.h/2, width:dims.w, height:dims.h, rx:5 }, node)));
     if (node.weak){
       var inset = 5;
       g.appendChild(svgEl("rect", { class:"shape-entity-inner", x:node.x-dims.w/2+inset, y:node.y-dims.h/2+inset, width:dims.w-inset*2, height:dims.h-inset*2, rx:3 }));
     }
   } else if (node.type === "relationship" && node.associative){
     // Entidade associativa: retângulo de entidade com o losango do relacionamento dentro.
-    var afill = svgEl("rect", { class:"assoc-fill", x:node.x-dims.w/2, y:node.y-dims.h/2, width:dims.w, height:dims.h, rx:5 });
+    var afill = svgEl("rect", withObjFill({ class:"assoc-fill", x:node.x-dims.w/2, y:node.y-dims.h/2, width:dims.w, height:dims.h, rx:5 }, node));
     assocFillGroup.appendChild(afill);
     assocFillDom[node.id] = afill;
     g.appendChild(svgEl("rect", { class:"shape-entity assoc-box", x:node.x-dims.w/2, y:node.y-dims.h/2, width:dims.w, height:dims.h, rx:5 }));
     g.appendChild(svgEl("polygon", { class:"shape-relationship", points: diamondPoints(node.x, node.y, dims.innerW, dims.innerH) }));
     if (dims.hasEntityName){
-      var etxt = svgEl("text", { class:"node-label entity-label", x:node.x, y:node.y - dims.h/2 + ASSOC_NAME_H/2 + 5 });
+      var etxt = svgEl("text", withObjText({ class:"node-label entity-label", x:node.x, y:node.y - dims.h/2 + ASSOC_NAME_H/2 + 5 }, node));
       etxt.textContent = (node.entityName || "").trim();
       g.appendChild(etxt);
     }
   } else if (node.type === "relationship"){
-    g.appendChild(svgEl("polygon", { class:"shape-relationship", points: diamondPoints(node.x, node.y, dims.w, dims.h) }));
+    g.appendChild(svgEl("polygon", withObjFill({ class:"shape-relationship", points: diamondPoints(node.x, node.y, dims.w, dims.h) }, node)));
     if (node.identifying){
       g.appendChild(svgEl("polygon", { class:"shape-relationship-inner", points: diamondPoints(node.x, node.y, dims.w-14, dims.h-14) }));
     }
@@ -4037,15 +4084,15 @@ function renderNode(node, dims){
       if (node.attrKind === "composite") g.appendChild(svgEl("circle", { class:"comp-dot", cx:node.x+dims.w+4, cy:node.y, r:3 }));
     } else {
       var cls = "shape-attribute" + (node.attrKind === "derived" ? " derived" : "");
-      g.appendChild(svgEl("ellipse", { class:cls, cx:node.x, cy:node.y, rx:dims.w/2, ry:dims.h/2 }));
+      g.appendChild(svgEl("ellipse", withObjFill({ class:cls, cx:node.x, cy:node.y, rx:dims.w/2, ry:dims.h/2 }, node)));
       if (node.attrKind === "multivalued"){
         g.appendChild(svgEl("ellipse", { class:"shape-attribute-inner", cx:node.x, cy:node.y, rx:dims.w/2-5, ry:dims.h/2-5 }));
       }
     }
   } else if (node.type === "generalization"){
-    g.appendChild(svgEl("polygon", { class:"shape-gen", points: trianglePoints(node.x, node.y, dims.w, dims.h) }));
+    g.appendChild(svgEl("polygon", withObjFill({ class:"shape-gen", points: trianglePoints(node.x, node.y, dims.w, dims.h) }, node)));
     var code = (node.coverage === "total" ? "T" : "P") + (node.overlap === "disjoint" ? "D" : "S");
-    var glabel = svgEl("text", { class:"gen-label", x:node.x, y:node.y+4 });
+    var glabel = svgEl("text", withObjText({ class:"gen-label", x:node.x, y:node.y+4 }, node));
     glabel.textContent = code;
     g.appendChild(glabel);
   } else if (node.type === "note"){
@@ -4054,7 +4101,9 @@ function renderNode(node, dims){
     // cada trecho vira um <tspan> próprio dentro do <text> da linha; só o primeiro <tspan> de
     // cada linha recebe x/text-anchor, então o SVG trata a linha inteira como um único bloco de
     // texto para fins de alinhamento (os <tspan> seguintes simplesmente continuam na mesma linha).
-    g.appendChild(svgEl("rect", { class:"shape-note", x:node.x-dims.w/2, y:node.y-dims.h/2, width:dims.w, height:dims.h, rx:4 }));
+    var noteRectAttrs = { class:"shape-note", x:node.x-dims.w/2, y:node.y-dims.h/2, width:dims.w, height:dims.h, rx:4 };
+    if (node.fillColor) noteRectAttrs.style = "fill:" + node.fillColor;                 // cor de fundo escolhida pelo usuário
+    g.appendChild(svgEl("rect", noteRectAttrs));
     var noteLines = dims.lines && dims.lines.length ? dims.lines : [makeEmptyLine()];
     var textAreaW = dims.w - NOTE_PAD*2;
     var noteLeft = node.x - dims.w/2 + NOTE_PAD;
@@ -4076,7 +4125,9 @@ function renderNode(node, dims){
       if (align === "justify" && !line.lastOfPara && line.naturalText.indexOf(" ") !== -1 && line.width > 0 && line.width < textAreaW){
         stretch = textAreaW / line.width;
       }
-      var lt = svgEl("text", { class:"note-text", y:baselineY });
+      var ltAttrs = { class:"note-text", y:baselineY };
+      if (node.textColor) ltAttrs.style = "fill:" + node.textColor;                      // cor da fonte escolhida pelo usuário
+      var lt = svgEl("text", ltAttrs);
       line.pieces.forEach(function(p, pi){
         var attrs = {
           "font-size": p.style.fontSize,
@@ -4125,7 +4176,7 @@ function renderNode(node, dims){
     var labelCls = "node-label" + (node.isKey && !cannotBeKey(node) ? " key" : "") + (node.type === "relationship" ? " relationship-label" : node.type === "entity" ? " entity-label" : node.type === "attribute" ? " attribute-label" : "") + (isBareAttr(node) ? " left-align" : "");
     // Atributo simples: texto começa em node.x (alinhado à esquerda). Os demais tipos
     // continuam com o texto centralizado em node.x, como sempre.
-    var txt = svgEl("text", { class:labelCls, x:node.x, y:node.y+1 });
+    var txt = svgEl("text", withObjText({ class:labelCls, x:node.x, y:node.y+1 }, node));
     txt.textContent = node.name;
     g.appendChild(txt);
   }
@@ -7809,6 +7860,11 @@ function updatePanel(){
         '<button type="button" id="pf-note-italic" class="fmt-btn" title="Itálico"><i>I</i></button>' +
         '<button type="button" id="pf-note-underline" class="fmt-btn" title="Sublinhado"><u>S</u></button>' +
       '</div></div>';
+      htmlNote += '<div class="field"><label>Cores</label><div class="fmt-row note-colors">' +
+        '<label class="note-color-item" title="Cor de fundo da anotação">Fundo <input type="color" id="pf-note-fill" value="' + (n.fillColor || noteDefaultColor("--note-fill")) + '"></label>' +
+        '<label class="note-color-item" title="Cor da fonte da anotação">Fonte <input type="color" id="pf-note-ink" value="' + (n.textColor || noteDefaultColor("--note-ink")) + '"></label>' +
+        '<button type="button" class="fmt-btn" id="pf-note-colors-reset" title="Voltar às cores padrão do tema" style="width:auto;padding:0 8px">Padrão</button>' +
+      '</div></div>';
       htmlNote += '<div class="field"><label>Alinhamento</label><div class="fmt-row">' +
         alignBtn("left", n.align, "Alinhar à esquerda") +
         alignBtn("center", n.align, "Centralizar") +
@@ -7840,6 +7896,9 @@ function updatePanel(){
       ["left","center","right","justify"].forEach(function(a){
         document.getElementById("pf-note-align-" + a).addEventListener("click", function(){ n.align = a; render(); });
       });
+      document.getElementById("pf-note-fill").addEventListener("input", function(e){ n.fillColor = e.target.value; render(); });
+      document.getElementById("pf-note-ink").addEventListener("input", function(e){ n.textColor = e.target.value; render(); });
+      document.getElementById("pf-note-colors-reset").addEventListener("click", function(){ delete n.fillColor; delete n.textColor; render(); });
       document.getElementById("pf-delete").addEventListener("click", function(){ deleteNode(n.id); render(); });
       updateNoteToolbarState(editorEl);
       return;
@@ -7870,8 +7929,10 @@ function updatePanel(){
         '</select></div>';
       html += '<p class="hint">Conecte a superclasse e as subclasses a este triângulo usando "Conectar".</p>';
     }
+    html += objStyleHtml(n);
     html += '<button class="danger-btn" id="pf-delete">Excluir elemento</button>';
     panelEl.innerHTML = html;
+    bindObjStyle(n);
 
     var pfEn = document.getElementById("pf-entity-name");
     if (pfEn) pfEn.addEventListener("input", function(e){ n.entityName = e.target.value; render(); var f = document.getElementById("pf-entity-name"); f.focus(); f.setSelectionRange(e.target.selectionStart, e.target.selectionEnd); });
@@ -7979,6 +8040,78 @@ var ALIGN_ICONS = {
   right:   '<line x1="2" y1="2" x2="14" y2="2"/><line x1="6" y1="6" x2="14" y2="6"/><line x1="4" y1="10" x2="14" y2="10"/>',
   justify: '<line x1="2" y1="2" x2="14" y2="2"/><line x1="2" y1="6" x2="14" y2="6"/><line x1="2" y1="10" x2="14" y2="10"/>'
 };
+// Cor padrão (do tema atual) de uma variável CSS, em #rrggbb, para o seletor de cor da anotação.
+function noteDefaultColor(varName){
+  var v = getComputedStyle(document.documentElement).getPropertyValue(varName).trim();
+  var c = document.createElement("canvas").getContext("2d");
+  c.fillStyle = "#000000"; c.fillStyle = v;
+  var out = c.fillStyle;
+  return /^#[0-9a-f]{6}$/i.test(out) ? out : "#ffffff";
+}
+// Painel "Aparência" de entidade, relacionamento, atributo e generalização: fonte, estilo (N/I/S), cor do texto e cor de fundo.
+var OBJ_TYPE_LABEL = { entity:"todas as entidades", relationship:"todos os relacionamentos", associative:"todas as entidades associativas", attribute:"todos os atributos (exceto os determinantes)", attributeKey:"todos os atributos determinantes (identificadores)", generalization:"todas as generalizações" };
+function objStyleHtml(n){
+  var st = styleOf(n), cols = themeColors(st);
+  var noFill = n.type === "attribute" && isBareAttr(n);          // atributo simples não tem forma: só o texto
+  var h = '<div class="field"><label for="pf-obj-font">Fonte</label><select id="pf-obj-font"><option value="">Padrão</option>';
+  Object.keys(OBJ_FONTS).forEach(function(k){ h += '<option value="' + k + '"' + (st.fontFamily === k ? " selected" : "") + ' style="font-family:' + OBJ_FONTS[k][1].replace(/"/g, "'") + '">' + OBJ_FONTS[k][0] + '</option>'; });
+  h += '</select></div>';
+  h += '<div class="field"><label>Tamanho e estilo do texto</label><div class="fmt-row">' +
+    '<div class="fmt-size-row" title="Tamanho da fonte">' +
+      '<button type="button" id="pf-obj-size-down">−</button>' +
+      '<input type="number" id="pf-obj-size" min="' + OBJ_FONT_MIN + '" max="' + OBJ_FONT_MAX + '" step="0.5" value="' + (Number(st.fontSize) || OBJ_FONT_DEFAULT) + '">' +
+      '<button type="button" id="pf-obj-size-up">+</button>' +
+    '</div>' +
+    '<button type="button" id="pf-obj-bold" class="fmt-btn' + (st.fontBold === true ? " active" : "") + '" title="Negrito"><b>N</b></button>' +
+    '<button type="button" id="pf-obj-italic" class="fmt-btn' + (st.fontItalic ? " active" : "") + '" title="Itálico"><i>I</i></button>' +
+    '<button type="button" id="pf-obj-underline" class="fmt-btn' + (st.fontUnderline === true ? " active" : "") + '" title="Sublinhado"><u>S</u></button>' +
+  '</div></div>';
+  h += '<div class="field"><label>Cores</label><div class="fmt-row note-colors">' +
+    '<label class="note-color-item" title="Cor do texto">Texto <input type="color" id="pf-obj-ink" value="' + (cols.textColor || noteDefaultColor("--ink")) + '"></label>' +
+    (noFill ? '' : '<label class="note-color-item" title="Cor de fundo do objeto">Fundo <input type="color" id="pf-obj-fill" value="' + (cols.fillColor || noteDefaultColor(objFillVar(n))) + '"></label>') +
+    '<button type="button" class="fmt-btn" id="pf-obj-reset" title="Voltar à aparência padrão do tema" style="width:auto;padding:0 8px">Padrão</button>' +
+  '</div></div>';
+  h += '<p class="hint">A aparência vale para ' + OBJ_TYPE_LABEL[typeStyleKey(n)] + ' do diagrama, inclusive as novas. As cores valem só para o modo ' + (isDarkTheme ? "escuro" : "claro") + '; cada modo guarda as suas.</p>';
+  return h;
+}
+function objFillVar(n){
+  return n.type === "entity" ? "--entity-fill" : n.type === "relationship" ? (n.associative ? "--entity-fill" : "--relationship-fill") : n.type === "attribute" ? "--attribute-fill" : "--accent-fill";
+}
+function bindObjStyle(n){
+  var key = typeStyleKey(n);
+  var get = function(){ if (!state.typeStyles) state.typeStyles = {}; if (!state.typeStyles[key]) state.typeStyles[key] = {}; return state.typeStyles[key]; };
+  var change = function(fn){ fn(get()); relayoutAfterFont(n); };
+  var colors = function(st){ var m = isDarkTheme ? "dark" : "light"; if (!st[m]) st[m] = {}; return st[m]; };
+  document.getElementById("pf-obj-font").addEventListener("change", function(e){ var v = e.target.value; change(function(st){ if (v) st.fontFamily = v; else delete st.fontFamily; }); });
+  var setSize = function(v){
+    v = Number(v);
+    if (!isFinite(v)) return;
+    v = Math.max(OBJ_FONT_MIN, Math.min(OBJ_FONT_MAX, v));
+    change(function(st){ if (v === OBJ_FONT_DEFAULT) delete st.fontSize; else st.fontSize = v; });
+  };
+  var sizeEl = document.getElementById("pf-obj-size");
+  sizeEl.addEventListener("change", function(e){ setSize(e.target.value); });
+  document.getElementById("pf-obj-size-down").addEventListener("click", function(){ setSize((Number(sizeEl.value) || OBJ_FONT_DEFAULT) - 1); });
+  document.getElementById("pf-obj-size-up").addEventListener("click", function(){ setSize((Number(sizeEl.value) || OBJ_FONT_DEFAULT) + 1); });
+  document.getElementById("pf-obj-bold").addEventListener("click", function(){ change(function(st){ if (st.fontBold === true) delete st.fontBold; else st.fontBold = true; }); });
+  document.getElementById("pf-obj-italic").addEventListener("click", function(){ change(function(st){ if (st.fontItalic) delete st.fontItalic; else st.fontItalic = true; }); });
+  document.getElementById("pf-obj-underline").addEventListener("click", function(){ change(function(st){ if (st.fontUnderline === true) delete st.fontUnderline; else st.fontUnderline = true; }); });
+  document.getElementById("pf-obj-ink").addEventListener("input", function(e){ var v = e.target.value; change(function(st){ colors(st).textColor = v; }); });
+  var fl = document.getElementById("pf-obj-fill");
+  if (fl) fl.addEventListener("input", function(e){ var v = e.target.value; change(function(st){ colors(st).fillColor = v; }); });
+  document.getElementById("pf-obj-reset").addEventListener("click", function(){ 
+    // "Padrão": limpa fonte/estilo e as cores do modo atual (as cores do outro modo ficam como estão).
+    var st = state.typeStyles && state.typeStyles[key];
+    if (st){
+      ["fontFamily","fontBold","fontItalic","fontUnderline","fontSize"].forEach(function(k){ delete st[k]; });
+      delete st[isDarkTheme ? "dark" : "light"];
+      if (!Object.keys(st).length) delete state.typeStyles[key];
+    }
+    relayoutAfterFont(n);
+  });
+}
+// A largura do objeto depende da fonte (medida em computeDims): ao mudar fonte/negrito/itálico, desenha de novo.
+function relayoutAfterFont(n){ render(); }
 function alignBtn(kind, current, title){
   return '<button type="button" id="pf-note-align-' + kind + '" class="fmt-btn' + (current === kind ? " active" : "") + '" title="' + escapeHtml(title) + '">' +
     '<svg viewBox="0 0 16 12" fill="none" stroke-width="1.6" stroke-linecap="round">' + ALIGN_ICONS[kind] + '</svg></button>';
@@ -8112,6 +8245,8 @@ function normalizeLoadedState(parsed){
       attrOrderIds: Array.isArray(n.attrOrderIds) ? n.attrOrderIds.slice() : undefined
     }, {});
     if (base.type === "note"){
+      if (/^#[0-9a-fA-F]{6}$/.test(n.fillColor || "")) base.fillColor = n.fillColor;
+      if (/^#[0-9a-fA-F]{6}$/.test(n.textColor || "")) base.textColor = n.textColor;
       base.runs = normalizeNoteRuns(n);
       base.text = runsToPlainText(base.runs);
     }
@@ -8124,6 +8259,25 @@ function normalizeLoadedState(parsed){
   s.nodes.forEach(function(n){
     var m = /(\d+)$/.exec(n.name || "");
     if (m && maxByType[n.type] !== undefined) maxByType[n.type] = Math.max(maxByType[n.type], parseInt(m[1],10));
+  });
+  s.typeStyles = {};
+  ["entity","relationship","associative","attribute","attributeKey","generalization"].forEach(function(k){
+    var t = parsed.typeStyles && parsed.typeStyles[k];
+    if (!t || typeof t !== "object") return;
+    var o = {};
+    ["light","dark"].forEach(function(m){
+      var c = t[m], oc = {};
+      if (!c || typeof c !== "object") return;
+      if (/^#[0-9a-fA-F]{6}$/.test(c.fillColor || "")) oc.fillColor = c.fillColor;
+      if (/^#[0-9a-fA-F]{6}$/.test(c.textColor || "")) oc.textColor = c.textColor;
+      if (Object.keys(oc).length) o[m] = oc;
+    });
+    if (t.fontFamily && OBJ_FONTS[t.fontFamily]) o.fontFamily = t.fontFamily;
+    if (Number(t.fontSize) >= OBJ_FONT_MIN && Number(t.fontSize) <= OBJ_FONT_MAX) o.fontSize = Number(t.fontSize);
+    if (typeof t.fontBold === "boolean") o.fontBold = t.fontBold;
+    if (t.fontItalic === true) o.fontItalic = true;
+    if (typeof t.fontUnderline === "boolean") o.fontUnderline = t.fontUnderline;
+    if (Object.keys(o).length) s.typeStyles[k] = o;
   });
   s.nextIds = { entity:maxByType.entity+1, relationship:maxByType.relationship+1, attribute:maxByType.attribute+1, generalization:maxByType.generalization+1, note:maxByType.note+1 };
   // Migração: projetos salvos antes da convenção attrAnchorV 2 guardavam o CENTRO do atributo
@@ -8210,6 +8364,8 @@ function normalizeLoadedLogicalState(parsed){
         noteH: isFinite(Number(n.noteH)) && n.noteH ? Number(n.noteH) : null,
         align: ["left","center","right","justify"].indexOf(n.align) !== -1 ? n.align : "left"
       };
+      if (/^#[0-9a-fA-F]{6}$/.test(n.fillColor || "")) base.fillColor = n.fillColor;
+      if (/^#[0-9a-fA-F]{6}$/.test(n.textColor || "")) base.textColor = n.textColor;
       base.runs = normalizeNoteRuns(n);
       base.text = runsToPlainText(base.runs);
       return base;
@@ -10586,6 +10742,7 @@ document.getElementById("btnTheme").addEventListener("click", function(){
   isDarkTheme = !isDarkTheme;
   applyTheme();
   saveThemePref();
+  render();   // as cores dos objetos dependem do modo
 });
 
 /* ---------- tela cheia (botão manual) ---------- */
