@@ -1681,7 +1681,7 @@ function setGridSize(v, skipSave){
 // para valerem em qualquer diagrama aberto depois, inclusive num navegador sem nada salvo ainda.
 function savePrefs(){
   try {
-    localStorage.setItem(PREFS_KEY, JSON.stringify({ gridSize: GRID_SIZE, snapToGrid: snapToGrid, angle45: angle45, angle15: angle15, dbms: dbms, defV2: 1, defV3: 1, panelPinned: panelPinned, toolbarPinned: toolbarPinned, toolbarWidth: toolbarWidth }));
+    localStorage.setItem(PREFS_KEY, JSON.stringify({ gridSize: GRID_SIZE, snapToGrid: snapToGrid, angle45: angle45, angle15: angle15, dbms: dbms, defV2: 1, defV3: 2, panelPinned: panelPinned, toolbarPinned: toolbarPinned, toolbarWidth: toolbarWidth }));
   } catch (err){ /* localStorage indisponível: preferências não persistem, mas o app segue funcionando */ }
 }
 function loadPrefs(){
@@ -1689,9 +1689,9 @@ function loadPrefs(){
     var raw = localStorage.getItem(PREFS_KEY);
     if (!raw) return;
     var p = JSON.parse(raw);
-    // Novos padrões (grade 4 e 15º): preferências salvas antes desta versão (sem "defV2") não os sobrescrevem.
+    // Novos padrões (grade 2 e 15º): preferências salvas antes desta versão (sem "defV2") não os sobrescrevem.
     if (p && DBMS_LIST.indexOf(p.dbms) >= 0) dbms = p.dbms;
-    if (p && p.defV3 === 1 && isFinite(Number(p.gridSize))) GRID_SIZE = clamp(Math.round(Number(p.gridSize)), GRID_SIZE_MIN, GRID_SIZE_MAX);
+    if (p && p.defV3 === 2 && isFinite(Number(p.gridSize))) GRID_SIZE = clamp(Math.round(Number(p.gridSize)), GRID_SIZE_MIN, GRID_SIZE_MAX);
     // O encaixe na grade é permanente (ignora preferência antiga); só Alt solta temporariamente.
     if (p && p.defV2 === 1 && typeof p.angle45 === "boolean") angle45 = p.angle45;
     if (p && p.defV2 === 1 && typeof p.angle15 === "boolean") angle15 = p.angle15 && !angle45;
