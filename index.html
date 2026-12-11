@@ -5291,6 +5291,7 @@ function layoutKeepingDirections(){
     if (specSuper[b] === a) return 1;    // b é subclasse de a: fica abaixo
     return null;
   };
+  var hasSpecialization = Object.keys(superOfGen).length > 0 || Object.keys(specSuper).length > 0;
   var isH = function(a, b){
     if (genSign(a, b) !== null) return false;
     return Math.abs(orig[b].x - orig[a].x) >= Math.abs(orig[b].y - orig[a].y);
@@ -5346,7 +5347,7 @@ function layoutKeepingDirections(){
       var parts = k.split("|"); needOf[parts[1] + "|" + parts[0]] = mx;
     });
   });
-  var gapFor = function(p, k, horiz){ var v = needOf[p + "|" + k]; return v === undefined ? (horiz ? D.h : D.v) : v; };
+  var gapFor = function(p, k, horiz){ var v = needOf[p + "|" + k]; return v === undefined ? (horiz ? D.h : D.v) : Math.max(v, 8); };   // piso de 8px: o passe anti-sobreposição (margem 3+3) não entorta ligações coladas
   var placed = {}, count = 0;
   var treeParent = {}, treeKids = {}, parentHoriz = {}, placeOrder = {}, orderN = 0;
   var GAP_SIB = 24; // vão entre irmãos que saem do mesmo objeto na mesma direção (ex.: subclasses sob o triângulo)
@@ -5388,9 +5389,15 @@ function layoutKeepingDirections(){
       Object.keys(groups).forEach(function(key){
         var g = groups[key];
         // posição ao longo do eixo da ligação
+        // Pedido do usuário: o Ctrl+L só ajusta a DISTÂNCIA ao longo de cada ligação -- o objeto anda apenas na horizontal
+        // (ligação horizontal) ou apenas na vertical (ligação vertical). A posição no outro eixo é mantida em relação ao
+        // pai (uma ligação reta continua reta; uma levemente torta não é endireitada na diagonal). Só a especialização
+        // (triângulo com superclasse acima e subclasses abaixo) continua sendo alinhada em linha reta.
         g.ids.forEach(function(k){
-          if (g.horiz) pos[k] = { x: pos[pid].x + g.sgn * (orig[pid].w / 2 + gapFor(pid, k, true) + orig[k].w / 2), y: pos[pid].y };
-          else pos[k] = { x: pos[pid].x, y: pos[pid].y + g.sgn * (orig[pid].h / 2 + gapFor(pid, k, false) + orig[k].h / 2) };
+          var straight = genSign(pid, k) !== null;
+          var offX = straight ? 0 : orig[k].x - orig[pid].x, offY = straight ? 0 : orig[k].y - orig[pid].y;
+          if (g.horiz) pos[k] = { x: pos[pid].x + g.sgn * (orig[pid].w / 2 + gapFor(pid, k, true) + orig[k].w / 2), y: pos[pid].y + offY };
+          else pos[k] = { x: pos[pid].x + offX, y: pos[pid].y + g.sgn * (orig[pid].h / 2 + gapFor(pid, k, false) + orig[k].h / 2) };
         });
         if (g.ids.length > 1){
           // espalha no eixo transversal, na ordem original, com vão GAP_SIB entre as extensões (com atributos)
@@ -5415,19 +5422,192 @@ function layoutKeepingDirections(){
             }
             sorted.forEach(function(k, ix){ pos[k].x = xs[ix]; });
           } else {
-          var total = 0;
-          sorted.forEach(function(k, ix){ var e = ext(k); total += e.b + e.a + (ix ? GAP_SIB : 0); });
-          var center = g.horiz ? pos[pid].y : pos[pid].x;
-          var cursor = center - total / 2;
+          // Irmãos na mesma direção: mantêm a posição transversal que tinham; só são afastados (o mínimo, com o vão
+          // GAP_SIB) quando, alinhados à mesma distância, ficariam um por cima do outro.
+          var prevEnd = null;
           sorted.forEach(function(k){
-            var e = ext(k);
-            cursor += e.b;
-            if (g.horiz) pos[k].y = cursor; else pos[k].x = cursor;
-            cursor += e.a + GAP_SIB;
+            var e = ext(k), c = g.horiz ? pos[k].y : pos[k].x;
+            if (prevEnd !== null && c - e.b < prevEnd + GAP_SIB) c = prevEnd + GAP_SIB + e.b;
+            if (g.horiz) pos[k].y = c; else pos[k].x = c;
+            prevEnd = c + e.a;
           });
           }
         }
         g.ids.forEach(function(k){ stack.push(k); });
+      });
+    }
+    // Pedido do usuário (Ctrl+L): TODA ligação que era horizontal continua horizontal e TODA vertical continua vertical,
+    // inclusive nos ciclos (onde a árvore acima não consegue honrar as duas pontas de uma ligação). Resolve-se cada eixo
+    // separadamente: ligações retas (mesmo X / mesmo Y, com folga de TOL px) formam "colunas" / "linhas" de objetos que
+    // andam juntos, e as ligações no eixo viram restrições de distância mínima (a folga calculada acima). Cada coluna/linha
+    // fica no menor valor que cumpre todas as restrições; quem não depende de ninguém fica onde estava.
+    // Com especialização (triângulo) ou se as restrições forem contraditórias, vale o posicionamento em árvore.
+    var snappedAxes = { x: {}, y: {} };
+    if (!hasSpecialization){
+      var inGroup = {}; group.forEach(function(id){ inGroup[id] = true; });
+      var gLinks = links.filter(function(e){ return inGroup[e.from] && inGroup[e.to]; });
+      var snapX = {}, snapY = {}, ALIGN_T = 40;
+      var solveAxis = function(horizAxis, merges, extra){
+        var TOL = 4, par = {};
+        group.forEach(function(id){ par[id] = id; });
+        var find = function(a){ while (par[a] !== a){ par[a] = par[par[a]]; a = par[a]; } return a; };
+        gLinks.forEach(function(e){
+          var h = isH(e.from, e.to);
+          if (h === horizAxis) return;                                  // ligação ao longo deste eixo: restrição, não igualdade
+          var cross = horizAxis ? Math.abs(orig[e.from].x - orig[e.to].x) : Math.abs(orig[e.from].y - orig[e.to].y);
+          if (cross <= TOL) par[find(e.from)] = find(e.to);              // ligação reta: mesmos valores neste eixo
+        });
+        (merges || []).forEach(function(m){ par[find(m[0])] = find(m[1]); });   // alinhamentos decididos (ver solveY)
+        var cl = {}, members = {};
+        group.forEach(function(id){ var r = find(id); cl[id] = r; (members[r] = members[r] || []).push(id); });
+        var out = {}, indeg = {}, edges = {}, ok = true;
+        Object.keys(members).forEach(function(r){ indeg[r] = 0; edges[r] = []; });
+        gLinks.forEach(function(e){
+          var h = isH(e.from, e.to);
+          if (h !== horizAxis) return;
+          var first = h ? (orig[e.from].x <= orig[e.to].x ? e.from : e.to) : (vSign(e.from, e.to) === 1 ? e.from : e.to);
+          var second = first === e.from ? e.to : e.from;
+          var d = (horizAxis ? orig[first].w + orig[second].w : orig[first].h + orig[second].h) / 2 + gapFor(first, second, horizAxis);
+          if (extra && extra[first + "|" + second] > d) d = extra[first + "|" + second];
+          if (cl[first] === cl[second]){ ok = false; return; }
+          edges[cl[first]].push({ to: cl[second], d: d }); indeg[cl[second]]++;
+        });
+        if (!ok) return null;
+        var total = Object.keys(members).length, roots = Object.keys(members);
+        var base = {};
+        roots.forEach(function(r){
+          var sum = 0; members[r].forEach(function(id){ sum += horizAxis ? orig[id].x : orig[id].y; });
+          base[r] = sum / members[r].length;
+        });
+        // Caminho mais longo (ordem topológica): cada coluna/linha fica no menor valor que cumpre todas as restrições;
+        // quem não depende de ninguém fica onde estava.
+        var indeg2 = {}, val = {}, best = {}, queue2 = [], cnt = 0;
+        roots.forEach(function(r){ indeg2[r] = indeg[r]; val[r] = base[r]; if (!indeg2[r]) queue2.push(r); });
+        while (queue2.length){
+          var r0 = queue2.shift(); cnt++;
+          if (indeg[r0] && best[r0] !== undefined) val[r0] = best[r0];
+          edges[r0].forEach(function(ed){
+            var cand = val[r0] + ed.d;
+            if (best[ed.to] === undefined || cand > best[ed.to]) best[ed.to] = cand;
+            if (--indeg2[ed.to] === 0) queue2.push(ed.to);
+          });
+        }
+        if (cnt !== total) return null;                                   // ciclo de restrições: contraditório
+        group.forEach(function(id){ out[id] = val[cl[id]]; });
+        return { out: out, val: val, members: members, edges: edges, roots: roots };
+      };
+      // Eixo vertical: alinhamentos decididos em duas etapas, refazendo a resolução a cada uma (as linhas se afastam
+      // quando preciso, em vez de o alinhamento ser desistido por falta de espaço):
+      //  1) as ÚLTIMAS entidades (pontas de cadeia, nada abaixo delas) se juntam à última linha do diagrama;
+      //  2) um relacionamento no meio de uma cadeia (Pertence, Frequenta) cujo meio de caminho cai perto de uma linha
+      //     existente (ALIGN_T) fica ALINHADO a ela, com os objetos dessa linha.
+      var solveAligned = function(horizAxis){
+        var s1 = solveAxis(horizAxis, []);
+        if (!s1) return null;
+        var lastRow = null;
+        s1.roots.forEach(function(r){
+          if (s1.members[r].length > 1 && !s1.edges[r].length && (lastRow === null || s1.val[r] > s1.val[lastRow])) lastRow = r;
+        });
+        var m1 = [];
+        if (!horizAxis && lastRow !== null) s1.roots.forEach(function(r){
+          if (r === lastRow || s1.members[r].length !== 1 || s1.edges[r].length) return;
+          var nn = getNode(s1.members[r][0]);
+          if (nn && nn.type === "entity") m1.push([s1.members[r][0], s1.members[lastRow][0]]);
+        });
+        var s2 = m1.length ? solveAxis(horizAxis, m1) : s1;
+        if (!s2){ s2 = s1; m1 = []; }
+        var preds = {};
+        s2.roots.forEach(function(r){ s2.edges[r].forEach(function(ed){ (preds[ed.to] = preds[ed.to] || []).push(r); }); });
+        var m2 = [];
+        s2.roots.forEach(function(r){
+          if (s2.members[r].length !== 1 || (preds[r] || []).length !== 1 || s2.edges[r].length !== 1) return;
+          var nn = getNode(s2.members[r][0]);
+          if (!nn || nn.type !== "relationship") return;
+          var pv = s2.val[preds[r][0]], sv = s2.val[s2.edges[r][0].to], mid = (pv + sv) / 2, bestQ = null;
+          s2.roots.forEach(function(q){
+            if ((!horizAxis && s2.members[q].length < 2) || q === r || q === preds[r][0] || q === s2.edges[r][0].to) return;
+            var vq = s2.val[q];
+            if (vq <= pv || vq >= sv || Math.abs(vq - mid) > ALIGN_T) return;
+            if (bestQ === null || Math.abs(vq - mid) < Math.abs(s2.val[bestQ] - mid)) bestQ = q;
+          });
+          if (bestQ !== null) m2.push([s2.members[r][0], s2.members[bestQ][0]]);
+        });
+        var s3 = m2.length ? solveAxis(horizAxis, m1.concat(m2)) : null;
+        if (s3){
+          // Relacionamento alinhado a uma linha/coluna: o espaço do outro lado dele fica igual ao do lado já resolvido
+          // (as bordas voltadas ficam à mesma distância); quem está do outro lado se afasta, se preciso.
+          var extra = {}, dimK = horizAxis ? "w" : "h";
+          m2.forEach(function(m){
+            var rid = m[0], mine2 = links.filter(function(e){ return e.from === rid || e.to === rid; });
+            if (mine2.length !== 2) return;
+            var oa = mine2[0].from === rid ? mine2[0].to : mine2[0].from, ob = mine2[1].from === rid ? mine2[1].to : mine2[1].from;
+            if (!(oa in s3.out) || !(ob in s3.out)) return;
+            var lo = s3.out[oa] <= s3.out[ob] ? oa : ob, hi = lo === oa ? ob : oa;
+            var gapL = (s3.out[rid] - s3.out[lo]) - (orig[lo][dimK] + orig[rid][dimK]) / 2;
+            var dNeed = (orig[rid][dimK] + orig[hi][dimK]) / 2 + gapL;
+            extra[rid + "|" + hi] = dNeed; extra[hi + "|" + rid] = dNeed;
+          });
+          var s4 = solveAxis(horizAxis, m1.concat(m2), extra);
+          if (s4) s3 = s4;
+        }
+        if (s3) m2.forEach(function(m){ (horizAxis ? snapX : snapY)[m[0]] = true; });   // alinhado a uma linha: não aplicar o meio exato depois
+        return s3 || s2;
+      };
+      var sxr = solveAligned(true), sx = sxr && sxr.out, syr = solveAligned(false), sy = syr && syr.out;
+      snappedAxes = { x: snapX, y: snapY };
+      if (sx && sy) group.forEach(function(id){ pos[id] = { x: sx[id], y: sy[id] }; });
+    }
+    // Pedido do usuário: um relacionamento (losango) cujas ligações estão todas na MESMA direção (uma de cada lado, na
+    // horizontal ou na vertical) fica EXATAMENTE no meio do caminho entre os dois objetos: a distância entre cada borda do
+    // losango e o objeto vizinho é a mesma. O losango só anda ao longo desse eixo, então as ligações continuam retas.
+    group.forEach(function(rid){
+      var rn = getNode(rid);
+      if (!rn || rn.type !== "relationship") return;
+      var mine = links.filter(function(e){ return e.from === rid || e.to === rid; });
+      if (mine.length !== 2) return;
+      var o1 = mine[0].from === rid ? mine[0].to : mine[0].from, o2 = mine[1].from === rid ? mine[1].to : mine[1].from;
+      if (!(o1 in pos) || !(o2 in pos) || o1 === o2) return;
+      var h1 = isH(rid, o1), h2 = isH(rid, o2);
+      if (h1 !== h2) return;                                          // direções diferentes: não se aplica
+      var k = h1 ? "x" : "y", dim = h1 ? "w" : "h";
+      if (snappedAxes[k][rid]) return;                                // já alinhado a uma linha/coluna existente: mantém
+      var lo = pos[o1][k] <= pos[o2][k] ? o1 : o2, hi = lo === o1 ? o2 : o1;
+      if (!(pos[lo][k] < pos[rid][k] && pos[rid][k] < pos[hi][k])) return;   // os dois do mesmo lado: não se aplica
+      pos[rid][k] = ((pos[lo][k] + orig[lo][dim] / 2) + (pos[hi][k] - orig[hi][dim] / 2)) / 2;
+    });
+    // Pedido do usuário: entidades e relacionamentos ficam ALINHADOS com os objetos mais próximos, na horizontal e na
+    // vertical (mesmo Y = mesma linha, mesmo X = mesma coluna). Um objeto cujas ligações seguem todas o eixo em que ele
+    // pode andar (assim elas continuam retas) vai para a linha/coluna do objeto mais próximo, se a diferença for pequena
+    // (ALIGN_T) e as distâncias mínimas de cada ligação continuarem respeitadas. Isso vale também para o losango do
+    // "meio do caminho": alinhar com os vizinhos tem prioridade sobre o meio exato quando a diferença é pequena.
+    for (var alignPass = 0; alignPass < 2; alignPass++){
+      group.forEach(function(id){
+        var n = getNode(id);
+        if (!n || (n.type !== "relationship" && n.type !== "entity")) return;
+        var mine = links.filter(function(e){ return e.from === id || e.to === id; });
+        if (!mine.length) return;
+        ["x", "y"].forEach(function(k){
+          var horizK = k === "x", dim = horizK ? "w" : "h";
+          var along = mine.every(function(e){ var o = e.from === id ? e.to : e.from; return isH(id, o) === horizK; });
+          if (!along) return;                                         // andar neste eixo entortaria alguma ligação
+          var cur = pos[id][k], nbrs = {}, aligned = false, bestT = null;
+          mine.forEach(function(e){ nbrs[e.from === id ? e.to : e.from] = true; });
+          group.forEach(function(oid){
+            if (oid === id || nbrs[oid]) return;
+            var on = getNode(oid);
+            if (!on || (on.type !== "relationship" && on.type !== "entity")) return;
+            var dd = pos[oid][k] - cur;
+            if (Math.abs(dd) < 0.5){ aligned = true; return; }
+            if (Math.abs(dd) <= ALIGN_T && (bestT === null || Math.abs(dd) < Math.abs(bestT - cur))) bestT = pos[oid][k];
+          });
+          if (aligned || bestT === null) return;
+          var fits = mine.every(function(e){
+            var o = e.from === id ? e.to : e.from;
+            var need = (orig[id][dim] + orig[o][dim]) / 2 + gapFor(id, o, horizK);
+            return pos[o][k] >= cur ? (pos[o][k] - bestT >= need - 0.5) : (bestT - pos[o][k] >= need - 0.5);
+          });
+          if (fits) pos[id][k] = bestT;
+        });
       });
     }
     group.forEach(function(id){
@@ -5451,7 +5631,13 @@ function layoutKeepingDirections(){
   };
   var partRects = function(n){
     var list = (n.type === "table" || n.type === "note") ? [n] : [n].concat(collectAttributeDescendants(n.id));
-    return list.map(function(m){ var d = computeDims(m), cx = centerX(m, d); return { x1: cx - d.w / 2, x2: cx + d.w / 2, y1: m.y - d.h / 2, y2: m.y + d.h / 2 }; });
+    return list.map(function(m){
+      var d = computeDims(m), cx = centerX(m, d), w2 = d.w / 2, h2 = d.h / 2;
+      // Losango: o retângulo envolvente tem cantos vazios; um atributo de outro objeto que só invade o canto do retângulo
+      // não toca o losango. Usa um retângulo reduzido (cruz central) para não afastar losangos sem necessidade.
+      if (m.type === "relationship"){ w2 *= 0.7; h2 *= 0.7; }
+      return { x1: cx - w2, x2: cx + w2, y1: m.y - h2, y2: m.y + h2 };
+    });
   };
   var partsTouch = function(A, B, m){
     var ra = partRects(A), rb = partRects(B);
