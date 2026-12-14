@@ -2590,6 +2590,30 @@ function deleteSelection(){
 // sentido colar sozinha). "mode" fica preso ao clipboard porque um nó de tabela (modelo lógico)
 // não é válido no modelo conceitual e vice-versa.
 var clipboard = null;
+// Copiar/colar entre instâncias (outras abas/janelas do DER Fácil no mesmo navegador): além da variável em memória,
+// a cópia é gravada no localStorage; ao colar vale a cópia MAIS RECENTE entre a daqui e a gravada.
+var SHARED_CLIP_KEY = "estudioDER.clipboard.v1";
+var NODE_TYPES_OK = { entity:1, relationship:1, attribute:1, generalization:1, note:1, table:1 };
+function saveSharedClipboard(clip){
+  try { localStorage.setItem(SHARED_CLIP_KEY, JSON.stringify({ ts: clip.ts, mode: clip.mode, nodes: clip.nodes, edges: clip.edges })); } catch (e){ /* sem localStorage: só vale dentro desta aba */ }
+}
+function loadSharedClipboard(){
+  try {
+    var raw = localStorage.getItem(SHARED_CLIP_KEY);
+    if (!raw) return null;
+    var c = JSON.parse(raw);
+    if (!c || (c.mode !== "conceptual" && c.mode !== "logical") || !Array.isArray(c.nodes) || !Array.isArray(c.edges) || !isFinite(Number(c.ts))) return null;
+    for (var i = 0; i < c.nodes.length; i++){
+      var n = c.nodes[i];
+      if (!n || typeof n.id !== "string" || !NODE_TYPES_OK[n.type] || !isFinite(Number(n.x)) || !isFinite(Number(n.y))) return null;
+    }
+    for (var j = 0; j < c.edges.length; j++){
+      var e = c.edges[j];
+      if (!e || typeof e.from !== "string" || typeof e.to !== "string") return null;
+    }
+    return c;
+  } catch (e){ return null; }
+}
 var pasteOffsetCount = 0;   // cresce a cada Ctrl+V seguido, para cada colagem aparecer um pouco deslocada da anterior
 
 // Pedido do usuário: "Quero que ao selecionar uma entidade, seus atributos também sejam
@@ -2610,12 +2634,15 @@ function copySelection(){
   });
   var nodes = state.nodes.filter(function(n){ return idSet.has(n.id); }).map(function(n){ return JSON.parse(JSON.stringify(n)); });
   var edges = state.edges.filter(function(e){ return idSet.has(e.from) && idSet.has(e.to); }).map(function(e){ return JSON.parse(JSON.stringify(e)); });
-  clipboard = { mode:mode, nodes:nodes, edges:edges };
+  clipboard = { ts: Date.now(), mode:mode, nodes:nodes, edges:edges };
+  saveSharedClipboard(clipboard);
   pasteOffsetCount = 0;
   showToast(nodes.length === 1 ? "1 elemento copiado." : nodes.length + " elementos copiados.");
 }
 
 function pasteClipboard(){
+  var shared = loadSharedClipboard();
+  if (shared && (!clipboard || shared.ts > (clipboard.ts || 0))){ clipboard = shared; pasteOffsetCount = 0; }   // copiado em outra instância
   if (!clipboard || !clipboard.nodes.length){ showToast("Nada para colar — copie algo primeiro com Ctrl+C."); return; }
   if (clipboard.mode !== mode){
     showToast("Isso foi copiado no outro modo de modelagem — mude para " + (clipboard.mode === "conceptual" ? "a modelagem conceitual" : "a modelagem lógica") + " para colar.", "warn");
