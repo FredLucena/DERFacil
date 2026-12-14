@@ -142,8 +142,15 @@
 
   header{
     display:flex; align-items:center; gap:10px; row-gap:8px; flex-wrap:wrap;
-    padding:10px 18px; background:var(--surface);
-    border-bottom:1px solid var(--border); flex-shrink:0;
+    position:relative; z-index:60;   /* o backdrop-filter cria um contexto de empilhamento: sem isto os menus (Projeto/Modelo) ficam atrás do quadro */
+    padding:10px 18px;
+    /* Mesmo preenchimento (acrílico) da barra lateral esquerda. */
+    background:
+      radial-gradient(120% 55% at 0% 0%, color-mix(in srgb, var(--select, #2b6cb0) 16%, transparent), transparent 65%),
+      radial-gradient(110% 50% at 100% 100%, color-mix(in srgb, var(--relationship-ink, #93401f) 10%, transparent), transparent 70%),
+      color-mix(in srgb, var(--surface) 58%, transparent);
+    -webkit-backdrop-filter:blur(22px) saturate(1.7); backdrop-filter:blur(22px) saturate(1.7);
+    border-bottom:1px solid color-mix(in srgb, var(--surface) 35%, var(--border)); flex-shrink:0;
   }
   .brand{ display:flex; align-items:baseline; gap:8px; margin-right:6px; }
   .brand .mark{
@@ -161,18 +168,29 @@
   .mode-menu-btn:focus{ outline:none; border-color:var(--select); }
   .mode-menu-btn .dl-menu-caret{ color:currentColor; }
   header input#projectName{
-    background:transparent; border:1px solid transparent; border-radius:6px;
-    padding:5px 8px; font-family:var(--font-display); font-weight:600; font-size:15px;
-    color:var(--ink); min-width:180px; max-width:320px;
+    background:transparent; border:1px solid transparent; border-radius:6px;   /* sem borda: o baixo relevo (sombra interna) faz o contorno */
+    padding:5px 8px; font-family:var(--font-body); font-weight:500; font-size:16px; letter-spacing:.2px;
+    color:var(--ink); min-width:180px; max-width:434px; width:434px;   /* dobro da largura anterior (~217px) */
   }
-  header input#projectName:hover{ border-color:var(--border); }
+  /* Baixo relevo (mesmas variáveis da barra lateral): cavidade com sombra interna e texto gravado. */
+  header input#projectName{
+    /* Texto 3D (extrusão para baixo/direita + sombra suave): claro = tinta escura com relevo; escuro = texto branco. */
+    --txt3d:1px 1px 0 rgba(255,255,255,.9), 2px 2px 0 rgba(150,138,112,.6), 3px 4px 4px rgba(40,30,10,.25);
+    --emb-hi:rgba(255,255,255,.95); --emb-lo:rgba(60,45,15,.30); --emb-well:rgba(60,45,15,.06); --emb-in:rgba(40,30,10,.26);
+    background:var(--emb-well); box-shadow:inset 0 2px 5px var(--emb-in), inset 0 -1px 0 var(--emb-hi); text-shadow:var(--txt3d); }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]) header input#projectName{ --emb-hi:rgba(255,255,255,.10); --emb-lo:rgba(0,0,0,.85); --emb-well:rgba(0,0,0,.22); --emb-in:rgba(0,0,0,.65); --txt3d:1px 1px 0 rgba(150,150,150,.8), 2px 2px 0 rgba(80,80,80,.7), 3px 4px 4px rgba(0,0,0,.6); color:#fff; }
+  }
+  :root[data-theme="dark"] header input#projectName{ --emb-hi:rgba(255,255,255,.10); --emb-lo:rgba(0,0,0,.85); --emb-well:rgba(0,0,0,.22); --emb-in:rgba(0,0,0,.65); --txt3d:1px 1px 0 rgba(150,150,150,.8), 2px 2px 0 rgba(80,80,80,.7), 3px 4px 4px rgba(0,0,0,.6); color:#fff; }
+  header input#projectName:hover{ border-color:transparent; }
   header input#projectName:focus{ outline:none; border-color:var(--select); background:var(--surface-2); }
   .spacer{ flex:1; min-width:8px; }
   .autosave-note.toolbar-save-note{ flex-shrink:0; padding:0 12px 10px; white-space:normal; line-height:1.3; }
   /* Pedido do usuário: nome do projeto centralizado na linha do cabeçalho (em telas largas; nas estreitas segue o fluxo normal). */
   @media (min-width: 1100px){
     header{ position:relative; }
-    header input#projectName{ position:absolute; left:50%; transform:translateX(-50%); text-align:center; }
+    /* Centralizado: a largura cresce até 434px mas nunca invade os botões dos lados em janelas menores. */
+    header input#projectName{ position:absolute; left:50%; transform:translateX(-50%); text-align:center; width:clamp(217px, calc(100vw - 880px), 434px); }
   }
   .autosave-note{ font-size:11.5px; color:var(--ink-soft); font-family:var(--font-mono); white-space:nowrap; }
   /* No desktop este agrupamento não existe visualmente -- os botões dentro dele continuam
@@ -5295,7 +5313,7 @@ function attrReach(node, side, otherHalfH){
 // (centro na mesma linha ou na mesma coluna) dos objetos vizinhos que estiverem perto, e uma guia tracejada
 // mostra com quem ficou alinhado. Segurar Alt solta o alinhamento (e a grade) durante o arraste.
 var ALIGN_DRAG_TYPES = { entity:1, relationship:1, generalization:1, table:1, note:1 };
-var ALIGN_SNAP_PX = 8;   // distância (em pixels da tela) a partir da qual o objeto gruda no alinhamento
+var ALIGN_SNAP_PX = 16;  // distância (em pixels da tela) a partir da qual o objeto gruda no alinhamento
 var alignGuidesGroup = null;
 function drawAlignGuides(guides){
   if (!alignGuidesGroup){
@@ -5314,11 +5332,14 @@ function alignDraggedToNeighbors(node, startPos, svgDx, svgDy, groupIdSet){
     var d = computeDims(n); return { cx: centerX(n, d), cy: n.y, hw: d.w / 2, hh: d.h / 2 };
   });
   var cx = startPos.x + svgDx + off, cy = startPos.y + svgDy;
-  var bx = null, by = null;
+  var bx = null, by = null, bxFar = 0, byFar = 0;
+  // Entre os objetos que estão ao alcance do encaixe, vale o MAIS PRÓXIMO do objeto arrastado na outra direção: para o
+  // alinhamento horizontal (mesma linha), o vizinho mais perto na horizontal; para o vertical (mesma coluna), o mais
+  // perto na vertical. Empate: o de menor diferença.
   cands.forEach(function(c){
     var ddx = c.cx - cx, ddy = c.cy - cy;
-    if (Math.abs(ddx) < thr && (bx === null || Math.abs(ddx) < Math.abs(bx))) bx = ddx;
-    if (Math.abs(ddy) < thr && (by === null || Math.abs(ddy) < Math.abs(by))) by = ddy;
+    if (Math.abs(ddx) < thr && (bx === null || Math.abs(ddy) < bxFar || (Math.abs(ddy) === bxFar && Math.abs(ddx) < Math.abs(bx)))){ bx = ddx; bxFar = Math.abs(ddy); }
+    if (Math.abs(ddy) < thr && (by === null || Math.abs(ddx) < byFar || (Math.abs(ddx) === byFar && Math.abs(ddy) < Math.abs(by)))){ by = ddy; byFar = Math.abs(ddx); }
   });
   if (bx !== null){ svgDx += bx; cx += bx; }
   if (by !== null){ svgDy += by; cy += by; }
@@ -5595,18 +5616,42 @@ function layoutKeepingDirections(){
       var solveAligned = function(horizAxis){
         var s1 = solveAxis(horizAxis, []);
         if (!s1) return null;
+        // 1) Pedido do usuário: cada ENTIDADE fica na mesma linha (mesmo Y) da entidade mais próxima à sua esquerda, quando
+        //    as duas já estão aproximadamente na mesma faixa (até ENT_ROW_T de diferença). Percorre de CIMA PARA BAIXO.
+        //    Cada alinhamento só vale se o conjunto continua resolvível (sem contradição entre as distâncias das ligações).
+        //    Vem ANTES de juntar as pontas de cadeia à última linha: uma entidade que já tem vizinha à esquerda na sua faixa
+        //    (ex.: Tipo ao lado de Disciplina) fica ali, e não vai para a última linha do diagrama.
+        var m3 = [], sCur = s1;
+        if (!horizAxis){
+          var ENT_ROW_T = 90;
+          var ents = group.filter(function(id){ var nn = getNode(id); return nn && nn.type === "entity"; })
+            .sort(function(p, q){ return (orig[p].y - orig[q].y) || (orig[p].x - orig[q].x); });   // de cima para baixo
+          ents.forEach(function(id){
+            var best = null;
+            ents.forEach(function(o){
+              if (o === id || orig[o].x >= orig[id].x) return;
+              if (Math.abs(orig[o].y - orig[id].y) > ENT_ROW_T) return;
+              if (best === null || orig[o].x > orig[best].x) best = o;      // a mais próxima à esquerda
+            });
+            if (best === null || Math.abs(sCur.out[best] - sCur.out[id]) < 0.5) return;
+            var trial = solveAxis(horizAxis, m3.concat([[id, best]]));
+            if (trial){ m3.push([id, best]); sCur = trial; }
+          });
+        }
+        // 2) As ÚLTIMAS entidades (pontas de cadeia sem alinhamento acima) se juntam à última linha do diagrama.
         var lastRow = null;
-        s1.roots.forEach(function(r){
-          if (s1.members[r].length > 1 && !s1.edges[r].length && (lastRow === null || s1.val[r] > s1.val[lastRow])) lastRow = r;
+        sCur.roots.forEach(function(r){
+          if (sCur.members[r].length > 1 && !sCur.edges[r].length && (lastRow === null || sCur.val[r] > sCur.val[lastRow])) lastRow = r;
         });
         var m1 = [];
-        if (!horizAxis && lastRow !== null) s1.roots.forEach(function(r){
-          if (r === lastRow || s1.members[r].length !== 1 || s1.edges[r].length) return;
-          var nn = getNode(s1.members[r][0]);
-          if (nn && nn.type === "entity") m1.push([s1.members[r][0], s1.members[lastRow][0]]);
+        if (!horizAxis && lastRow !== null) sCur.roots.forEach(function(r){
+          if (r === lastRow || sCur.members[r].length !== 1 || sCur.edges[r].length) return;
+          var nn = getNode(sCur.members[r][0]);
+          if (nn && nn.type === "entity") m1.push([sCur.members[r][0], sCur.members[lastRow][0]]);
         });
-        var s2 = m1.length ? solveAxis(horizAxis, m1) : s1;
-        if (!s2){ s2 = s1; m1 = []; }
+        var s2 = m1.length ? solveAxis(horizAxis, m3.concat(m1)) : sCur;
+        if (!s2){ s2 = sCur; m1 = []; }
+        // 3) Relacionamento no meio de uma cadeia alinha com uma linha/coluna existente perto do meio do caminho.
         var preds = {};
         s2.roots.forEach(function(r){ s2.edges[r].forEach(function(ed){ (preds[ed.to] = preds[ed.to] || []).push(r); }); });
         var m2 = [];
@@ -5623,7 +5668,9 @@ function layoutKeepingDirections(){
           });
           if (bestQ !== null) m2.push([s2.members[r][0], s2.members[bestQ][0]]);
         });
-        var s3 = m2.length ? solveAxis(horizAxis, m1.concat(m2)) : null;
+        var base = m3.concat(m1);
+        var s3 = m2.length ? solveAxis(horizAxis, base.concat(m2)) : null;
+        if (!s3 && m2.length) m2 = [];
         if (s3){
           // Relacionamento alinhado a uma linha/coluna: o espaço do outro lado dele fica igual ao do lado já resolvido
           // (as bordas voltadas ficam à mesma distância); quem está do outro lado se afasta, se preciso.
@@ -5638,7 +5685,7 @@ function layoutKeepingDirections(){
             var dNeed = (orig[rid][dimK] + orig[hi][dimK]) / 2 + gapL;
             extra[rid + "|" + hi] = dNeed; extra[hi + "|" + rid] = dNeed;
           });
-          var s4 = solveAxis(horizAxis, m1.concat(m2), extra);
+          var s4 = solveAxis(horizAxis, base.concat(m2), extra);
           if (s4) s3 = s4;
         }
         if (s3) m2.forEach(function(m){ (horizAxis ? snapX : snapY)[m[0]] = true; });   // alinhado a uma linha: não aplicar o meio exato depois
