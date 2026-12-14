@@ -2376,7 +2376,11 @@ function addNodeAt(type, opts, x, y){
     noteW: null, noteH: null, align: "left",
     runs: [[]]
   }, opts || {});
-  if (n.type === "note") n.text = runsToPlainText(n.runs);
+  if (n.type === "note"){
+    // Anotação nova nasce com a última formatação (borda e cores) escolhida pelo usuário.
+    if (state.noteDefaults) Object.keys(state.noteDefaults).forEach(function(k){ if (n[k] === undefined) n[k] = state.noteDefaults[k]; });
+    n.text = runsToPlainText(n.runs);
+  }
   state.nodes.push(n);
   return n;
 }
@@ -4102,7 +4106,13 @@ function renderNode(node, dims){
     // cada linha recebe x/text-anchor, então o SVG trata a linha inteira como um único bloco de
     // texto para fins de alinhamento (os <tspan> seguintes simplesmente continuam na mesma linha).
     var noteRectAttrs = { class:"shape-note", x:node.x-dims.w/2, y:node.y-dims.h/2, width:dims.w, height:dims.h, rx:4 };
-    if (node.fillColor) noteRectAttrs.style = "fill:" + node.fillColor;                 // cor de fundo escolhida pelo usuário
+    var noteStyle = "";
+    if (node.fillColor) noteStyle += "fill:" + node.fillColor + ";";                    // cor de fundo escolhida pelo usuário
+    if (node.borderStyle === "none") noteStyle += "stroke:none;";                        // sem borda
+    else if (node.borderStyle === "solid") noteStyle += "stroke-dasharray:none;";
+    else if (node.borderStyle === "dotted") noteStyle += "stroke-dasharray:1.5 3;stroke-linecap:round;";
+    else if (node.borderStyle === "dashed") noteStyle += "stroke-dasharray:6 4;";
+    if (noteStyle) noteRectAttrs.style = noteStyle;
     g.appendChild(svgEl("rect", noteRectAttrs));
     var noteLines = dims.lines && dims.lines.length ? dims.lines : [makeEmptyLine()];
     var textAreaW = dims.w - NOTE_PAD*2;
@@ -7860,6 +7870,10 @@ function updatePanel(){
         '<button type="button" id="pf-note-italic" class="fmt-btn" title="Itálico"><i>I</i></button>' +
         '<button type="button" id="pf-note-underline" class="fmt-btn" title="Sublinhado"><u>S</u></button>' +
       '</div></div>';
+      htmlNote += '<div class="field"><label for="pf-note-border">Borda</label><select id="pf-note-border">' +
+        [["", "Tracejada curta (padrão)"], ["solid", "Contínua"], ["dashed", "Tracejada longa"], ["dotted", "Pontilhada"], ["none", "Sem borda"]].map(function(o){
+          return '<option value="' + o[0] + '"' + ((n.borderStyle || "") === o[0] ? " selected" : "") + '>' + o[1] + '</option>'; }).join("") +
+      '</select></div>';
       htmlNote += '<div class="field"><label>Cores</label><div class="fmt-row note-colors">' +
         '<label class="note-color-item" title="Cor de fundo da anotação">Fundo <input type="color" id="pf-note-fill" value="' + (n.fillColor || noteDefaultColor("--note-fill")) + '"></label>' +
         '<label class="note-color-item" title="Cor da fonte da anotação">Fonte <input type="color" id="pf-note-ink" value="' + (n.textColor || noteDefaultColor("--note-ink")) + '"></label>' +
@@ -7896,9 +7910,10 @@ function updatePanel(){
       ["left","center","right","justify"].forEach(function(a){
         document.getElementById("pf-note-align-" + a).addEventListener("click", function(){ n.align = a; render(); });
       });
-      document.getElementById("pf-note-fill").addEventListener("input", function(e){ n.fillColor = e.target.value; render(); });
-      document.getElementById("pf-note-ink").addEventListener("input", function(e){ n.textColor = e.target.value; render(); });
-      document.getElementById("pf-note-colors-reset").addEventListener("click", function(){ delete n.fillColor; delete n.textColor; render(); });
+      document.getElementById("pf-note-border").addEventListener("change", function(e){ if (e.target.value) n.borderStyle = e.target.value; else delete n.borderStyle; rememberNoteDefaults(n); render(); });
+      document.getElementById("pf-note-fill").addEventListener("input", function(e){ n.fillColor = e.target.value; rememberNoteDefaults(n); render(); });
+      document.getElementById("pf-note-ink").addEventListener("input", function(e){ n.textColor = e.target.value; rememberNoteDefaults(n); render(); });
+      document.getElementById("pf-note-colors-reset").addEventListener("click", function(){ delete n.fillColor; delete n.textColor; rememberNoteDefaults(n); render(); });
       document.getElementById("pf-delete").addEventListener("click", function(){ deleteNode(n.id); render(); });
       updateNoteToolbarState(editorEl);
       return;
@@ -8041,6 +8056,12 @@ var ALIGN_ICONS = {
   justify: '<line x1="2" y1="2" x2="14" y2="2"/><line x1="2" y1="6" x2="14" y2="6"/><line x1="2" y1="10" x2="14" y2="10"/>'
 };
 // Cor padrão (do tema atual) de uma variável CSS, em #rrggbb, para o seletor de cor da anotação.
+// Guarda a formatação (borda e cores) da anotação alterada, para as próximas anotações nascerem iguais.
+function rememberNoteDefaults(n){
+  var d = {};
+  ["borderStyle","fillColor","textColor"].forEach(function(k){ if (n[k]) d[k] = n[k]; });
+  state.noteDefaults = d;
+}
 function noteDefaultColor(varName){
   var v = getComputedStyle(document.documentElement).getPropertyValue(varName).trim();
   var c = document.createElement("canvas").getContext("2d");
@@ -8245,6 +8266,7 @@ function normalizeLoadedState(parsed){
       attrOrderIds: Array.isArray(n.attrOrderIds) ? n.attrOrderIds.slice() : undefined
     }, {});
     if (base.type === "note"){
+      if (["none","solid","dashed","dotted"].indexOf(n.borderStyle) >= 0) base.borderStyle = n.borderStyle;
       if (/^#[0-9a-fA-F]{6}$/.test(n.fillColor || "")) base.fillColor = n.fillColor;
       if (/^#[0-9a-fA-F]{6}$/.test(n.textColor || "")) base.textColor = n.textColor;
       base.runs = normalizeNoteRuns(n);
@@ -8260,6 +8282,13 @@ function normalizeLoadedState(parsed){
     var m = /(\d+)$/.exec(n.name || "");
     if (m && maxByType[n.type] !== undefined) maxByType[n.type] = Math.max(maxByType[n.type], parseInt(m[1],10));
   });
+  s.noteDefaults = {};
+  if (parsed.noteDefaults && typeof parsed.noteDefaults === "object"){
+    var nd = parsed.noteDefaults;
+    if (["none","solid","dashed","dotted"].indexOf(nd.borderStyle) >= 0) s.noteDefaults.borderStyle = nd.borderStyle;
+    if (/^#[0-9a-fA-F]{6}$/.test(nd.fillColor || "")) s.noteDefaults.fillColor = nd.fillColor;
+    if (/^#[0-9a-fA-F]{6}$/.test(nd.textColor || "")) s.noteDefaults.textColor = nd.textColor;
+  }
   s.typeStyles = {};
   ["entity","relationship","associative","attribute","attributeKey","generalization"].forEach(function(k){
     var t = parsed.typeStyles && parsed.typeStyles[k];
@@ -8364,6 +8393,7 @@ function normalizeLoadedLogicalState(parsed){
         noteH: isFinite(Number(n.noteH)) && n.noteH ? Number(n.noteH) : null,
         align: ["left","center","right","justify"].indexOf(n.align) !== -1 ? n.align : "left"
       };
+      if (["none","solid","dashed","dotted"].indexOf(n.borderStyle) >= 0) base.borderStyle = n.borderStyle;
       if (/^#[0-9a-fA-F]{6}$/.test(n.fillColor || "")) base.fillColor = n.fillColor;
       if (/^#[0-9a-fA-F]{6}$/.test(n.textColor || "")) base.textColor = n.textColor;
       base.runs = normalizeNoteRuns(n);
