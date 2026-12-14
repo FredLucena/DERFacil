@@ -2714,6 +2714,9 @@ function pasteClipboard(){
       clone.id = uid("ed");
       clone.from = idMap[e.from] || e.from;
       clone.to = idMap[e.to] || e.to;
+      // entityEnd (qual ponta de uma ligação entre duas associativas faz o papel de entidade) guarda o id de um nó:
+      // tem de apontar para a cópia, senão a cardinalidade vai para o lado errado.
+      if (clone.entityEnd) clone.entityEnd = idMap[clone.entityEnd] || clone.entityEnd;
       return clone;
     });
     state.edges = state.edges.concat(newEdges);
