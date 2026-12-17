@@ -387,7 +387,8 @@
   /* Pedido do usuário: títulos das categorias (e o botão "Sobre") em negrito -- peso 800 e cor
      do texto principal, já que o 600 em cinza claro de antes quase não se distinguia. */
   .dbms-select{ width:100%; box-sizing:border-box; padding:5px 6px; font:inherit; font-size:13px; border:1px solid var(--border-soft); border-radius:6px; background:var(--surface); color:var(--ink); cursor:pointer; }
-  .tgroup.dbms-group{ padding-bottom:9px; margin-bottom:4px; }   /* sem linha de separação (pedido do usuário) */
+  .tgroup.dbms-group{ padding-bottom:4px; margin-bottom:0; }
+  .tgroup.dbms-group + .tgroup.dbms-group{ margin-top:0; margin-bottom:2px; }   /* Notação mais perto do SGBDR */   /* sem linha de separação (pedido do usuário) */
   .tgroup-label{
     font-size:10.5px; font-weight:800; letter-spacing:.08em; text-transform:uppercase;
     color:var(--ink); padding:0 2px;
@@ -399,7 +400,7 @@
   .tgroup.about-help-row .tbtn{ flex:1 1 auto; width:auto; gap:4px; padding:7px 4px; font-size:12.5px; white-space:nowrap; }
   .tgroup.about-help-row .tbtn svg{ width:17px; height:17px; }
   .tgroup{ display:flex; flex-direction:column; gap:5px; }
-  #toolbarConceptual, #toolbarLogical{ display:flex; flex-direction:column; gap:16px; }
+  #toolbarConceptual, #toolbarLogical{ display:flex; flex-direction:column; gap:6px; }
   .tbtn{
     display:flex; align-items:center; gap:9px; text-align:left;
     background:transparent; border:1px solid transparent; border-radius:7px;
@@ -489,6 +490,11 @@
   }
   .node-label.key{ text-decoration:underline; }
   .node-label.left-align{ text-anchor:start; }
+  .crow-row{ text-anchor:start; font-size:11.5px; font-weight:400; fill:var(--ink); }
+  .crow-row.key{ font-weight:700; }
+  .crow-sep{ stroke:var(--ink-soft); stroke-width:1; fill:none; pointer-events:none; }
+  .crow-sym{ stroke:var(--ink-soft); stroke-width:1.5; fill:none; pointer-events:none; stroke-linecap:round; }
+  .crow-sym.open{ fill:var(--surface); }
   .gen-label{
     font-family:var(--font-mono); font-size:11px; font-weight:600; fill:var(--accent-ink);
     text-anchor:middle; dominant-baseline:central; pointer-events:none; user-select:none;
@@ -1216,6 +1222,13 @@
         <option value="MySQL">MySQL</option>
       </select>
     </div>
+    <div class="tgroup dbms-group">
+      <div class="tgroup-label">Notação</div>
+      <select id="notationSelect" class="dbms-select" title="Notação do diagrama conceitual: Peter Chen (losangos, elipses) ou Crow's Foot (pé de galinha)">
+        <option value="chen">Peter Chen</option>
+        <option value="crow">Crow's Foot</option>
+      </select>
+    </div>
     <div class="tgroup">
       <div class="tgroup-label">Entidades</div>
       <button class="tbtn" data-add="entity" data-weak="0">
@@ -1648,7 +1661,8 @@ var GRID_SIZE = 2;              // espaçamento (em px do SVG) dos pontos do fun
 var snapToGrid = true; // sempre ligado (Alt solta o encaixe durante o arraste)
 var angle45 = false; // caixa "45º": a ligação do objeto arrastado fica em múltiplos de 45º
 var DBMS_LIST = ["SQL Server", "Oracle", "PostgreSQL", "MySQL"];
-var dbms = "SQL Server"; // SGBDR escolhido na barra lateral (padrão: SQL Server)
+var dbms = "SQL Server";
+var notation = "chen";   // "chen" (Peter Chen) ou "crow" (Crow's Foot) -- só o diagrama conceitual muda de aparência // SGBDR escolhido na barra lateral (padrão: SQL Server)
 var angle15 = true; // caixa "15º": idem, em múltiplos de 15º (exclusiva com a de 45º)
 function snapValue(v){ return Math.round(v / GRID_SIZE) * GRID_SIZE; }
 
@@ -1701,7 +1715,7 @@ function setGridSize(v, skipSave){
 // para valerem em qualquer diagrama aberto depois, inclusive num navegador sem nada salvo ainda.
 function savePrefs(){
   try {
-    localStorage.setItem(PREFS_KEY, JSON.stringify({ gridSize: GRID_SIZE, snapToGrid: snapToGrid, angle45: angle45, angle15: angle15, dbms: dbms, defV2: 1, defV3: 2, panelPinned: panelPinned, toolbarPinned: toolbarPinned, toolbarWidth: toolbarWidth }));
+    localStorage.setItem(PREFS_KEY, JSON.stringify({ gridSize: GRID_SIZE, snapToGrid: snapToGrid, angle45: angle45, angle15: angle15, dbms: dbms, notation: notation, defV2: 1, defV3: 2, panelPinned: panelPinned, toolbarPinned: toolbarPinned, toolbarWidth: toolbarWidth }));
   } catch (err){ /* localStorage indisponível: preferências não persistem, mas o app segue funcionando */ }
 }
 function loadPrefs(){
@@ -1711,6 +1725,7 @@ function loadPrefs(){
     var p = JSON.parse(raw);
     // Novos padrões (grade 2 e 15º): preferências salvas antes desta versão (sem "defV2") não os sobrescrevem.
     if (p && DBMS_LIST.indexOf(p.dbms) >= 0) dbms = p.dbms;
+    if (p && (p.notation === "chen" || p.notation === "crow")) notation = p.notation;
     if (p && p.defV3 === 2 && isFinite(Number(p.gridSize))) GRID_SIZE = clamp(Math.round(Number(p.gridSize)), GRID_SIZE_MIN, GRID_SIZE_MAX);
     // O encaixe na grade é permanente (ignora preferência antiga); só Alt solta temporariamente.
     if (p && p.defV2 === 1 && typeof p.angle45 === "boolean") angle45 = p.angle45;
@@ -2905,7 +2920,102 @@ function askCompositeQty(cb){
 }
 function centerX(node, dims){ return isBareAttr(node) ? node.x + dims.w/2 : node.x; }
 
+/* ---------- Notação Crow's Foot (só diagrama conceitual) ----------
+   Entidades e relacionamentos viram caixas com os atributos listados dentro (os nós de atributo ficam
+   ocultos, mas continuam no modelo); a cardinalidade vira os símbolos (barra, círculo, pé de galinha). */
+var CROW_HEAD_H = 28, CROW_ROW_H = 17, CROW_PAD_X = 12;
+function crowOn(){ return notation === "crow" && mode === "conceptual"; }
+function crowBoxOn(node){ return crowOn() && (node.type === "entity" || node.type === "relationship"); }
+function crowHiddenIds(){
+  var ids = {};
+  if (!crowOn()) return ids;
+  state.nodes.forEach(function(n){
+    if (n.type !== "entity" && n.type !== "relationship") return;
+    collectAttributeDescendants(n.id).forEach(function(a){ ids[a.id] = true; });
+  });
+  return ids;
+}
+function crowRows(node){
+  var rows = [], seen = {};
+  seen[node.id] = true;
+  function kids(id){
+    var out = [];
+    state.edges.forEach(function(e){
+      if (e.kind !== "plain") return;
+      var o = e.from === id ? e.to : (e.to === id ? e.from : null);
+      if (!o || seen[o]) return;
+      var n = getNode(o);
+      if (!n || n.type !== "attribute") return;
+      var cur = getNode(id);
+      if (cur && cur.type === "attribute" && e.from !== id) return;
+      out.push(n);
+    });
+    out.sort(function(a, b){ return a.y - b.y || a.x - b.x; });
+    return out;
+  }
+  function walk(id, depth){
+    kids(id).forEach(function(a){
+      if (seen[a.id]) return;
+      seen[a.id] = true;
+      var key = !!(a.isKey && !cannotBeKey(a));
+      rows.push({ text: (key ? "PK  " : "") + (depth ? "· " : "") + (a.name || ""), key: key, depth: depth });
+      walk(a.id, depth + 1);
+    });
+  }
+  walk(node.id, 0);
+  return rows;
+}
+function crowDims(node){
+  var rows = crowRows(node);
+  var title = (node.type === "relationship" && node.associative && (node.entityName || "").trim()) ? node.entityName.trim() : (node.name || "");
+  var w = Math.max(node.type === "entity" ? 120 : 110, Math.ceil(measureTextWidth(title, node)) + 34);
+  measureCtx.font = "400 11.5px 'Public Sans', sans-serif";
+  rows.forEach(function(r){ w = Math.max(w, Math.ceil(measureCtx.measureText(r.text).width) + CROW_PAD_X*2 + r.depth*10); });
+  var fScale = Math.max(1, objFontSize(node) / OBJ_FONT_DEFAULT);
+  var head = Math.round(CROW_HEAD_H * fScale);
+  var h = head + (rows.length ? rows.length * CROW_ROW_H + 8 : 0);
+  if (!rows.length) h = Math.max(h, node.type === "entity" ? 44 : 40);
+  return { w:w, h:h, crow:true, rows:rows, headH:head, title:title };
+}
+function crowDrawSymbols(cg, p0, p1, edge){
+  while (cg.firstChild) cg.removeChild(cg.firstChild);
+  var dx = p1.x - p0.x, dy = p1.y - p0.y, L = Math.hypot(dx, dy);
+  if (!L) return;
+  var ux = dx / L, uy = dy / L, nx = -uy, ny = ux;
+  function pt(d, o){ return { x: p0.x + ux*d + nx*o, y: p0.y + uy*d + ny*o }; }
+  function seg(a, b){ cg.appendChild(svgEl("line", { class:"crow-sym", x1:a.x, y1:a.y, x2:b.x, y2:b.y })); }
+  var mx = String(edge.max == null || edge.max === "" ? "N" : edge.max).trim().toUpperCase();
+  var many = mx === "N" || mx === "M" || mx === "*" || mx === "∞" || Number(mx) > 1;
+  var zero = String(edge.min == null || edge.min === "" ? "0" : edge.min).trim() === "0";
+  var ext;
+  if (many){ seg(pt(12, 0), pt(0, 7)); seg(pt(12, 0), pt(0, -7)); seg(pt(12, 0), pt(0, 0)); ext = 12; }
+  else { seg(pt(8, 7), pt(8, -7)); ext = 8; }
+  if (zero){ var c = pt(ext + 7, 0); cg.appendChild(svgEl("circle", { class:"crow-sym open", cx:c.x, cy:c.y, r:4.5 })); }
+  else { var d2 = ext + 6; seg(pt(d2, 7), pt(d2, -7)); }
+}
+function renderCrowBox(g, node, dims){
+  var left = node.x - dims.w/2, top = node.y - dims.h/2;
+  var isRel = node.type === "relationship";
+  var cls = isRel && !node.associative ? "shape-relationship" : "shape-entity";
+  g.appendChild(svgEl("rect", withObjFill({ class:cls, x:left, y:top, width:dims.w, height:dims.h, rx:isRel && !node.associative ? 14 : 5 }, node)));
+  if (node.weak || node.identifying){
+    g.appendChild(svgEl("rect", { class:"shape-entity-inner", x:left+4, y:top+4, width:dims.w-8, height:dims.h-8, rx:3 }));
+  }
+  var lc = isRel && !node.associative ? "relationship-label" : "entity-label";
+  var t = svgEl("text", withObjText({ class:"node-label " + lc, x:node.x, y:top + (dims.rows.length ? dims.headH/2 : dims.h/2) + 1 }, node));
+  t.textContent = dims.title;
+  g.appendChild(t);
+  if (dims.rows.length){
+    g.appendChild(svgEl("line", { class:"crow-sep", x1:left, y1:top+dims.headH, x2:left+dims.w, y2:top+dims.headH }));
+    dims.rows.forEach(function(r, i){
+      var rt = svgEl("text", { class:"node-label crow-row" + (r.key ? " key" : ""), x:left + CROW_PAD_X + r.depth*10, y:top + dims.headH + 4 + CROW_ROW_H*i + CROW_ROW_H/2 + 1 });
+      rt.textContent = r.text;
+      g.appendChild(rt);
+    });
+  }
+}
 function computeDims(node){
+  if (crowBoxOn(node)) return crowDims(node);
   if (node.type === "note"){
     // Largura e altura da anotação: o usuário pode redimensionar arrastando o canto (noteW/noteH
     // ficam gravados no nó); sem redimensionamento manual, usa a largura padrão e a altura se
@@ -3424,6 +3534,7 @@ function ellipseBoundary(cx, cy, w, h, tx, ty){
   return { x:cx+dx*s, y:cy+dy*s };
 }
 function boundaryPoint(node, dims, tx, ty, other){
+  if (dims.crow) return rectBoundary(node.x, node.y, dims.w, dims.h, tx, ty);
   // Entidade associativa: atributos ligam-se ao RETÂNGULO; entidades ligam-se ao losango.
   if (node.type === "relationship" && node.associative && assocActsAsEntity(node, other)) return rectBoundary(node.x, node.y, dims.w, dims.h, tx, ty);
   if (node.type === "entity" || node.type === "generalization" || node.type === "note" || node.type === "table") return rectBoundary(node.x, node.y, dims.w, dims.h, tx, ty);
@@ -3615,8 +3726,9 @@ function redrawStage(){
   var dimsById = {};
   state.nodes.forEach(function(n){ dimsById[n.id] = computeDims(n); n._dims = dimsById[n.id]; });
 
-  state.edges.forEach(function(edge){ renderEdge(edge, dimsById); });
-  state.nodes.forEach(function(node){ renderNode(node, dimsById[node.id]); });
+  var crowHidden = crowHiddenIds();
+  state.edges.forEach(function(edge){ if (crowHidden[edge.from] || crowHidden[edge.to]) return; renderEdge(edge, dimsById); });
+  state.nodes.forEach(function(node){ if (crowHidden[node.id]) return; renderNode(node, dimsById[node.id]); });
 
   stageEl.classList.toggle("mode-connect", connectMode);
   stageEl.classList.toggle("mode-place", !!pendingAdd);
@@ -3971,13 +4083,18 @@ function renderEdge(edge, dimsById){
   }
   hit.addEventListener("pointerdown", onEdgeSelect);
 
-  var bgEl = null, txtEl = null, rtxtEl = null;
+  var bgEl = null, txtEl = null, rtxtEl = null, crowG = null;
   if (edge.kind === "participation"){
     var label = "(" + (edge.min || "0") + "," + (edge.max || "N") + ")";
     var tw = Math.max(30, measureTextWidth(label) + 10);
     var spots = participationLabelSpots(pts, participationEntityNode(edge, a, b) === a, a, b, geo, tw);
     var px = spots.pill.x, py = spots.pill.y;
-    {
+    if (crowOn()){
+      crowG = svgEl("g", {});
+      g.appendChild(crowG);
+      var eStart = participationEntityNode(edge, a, b) === a;
+      if (pts.length >= 2) crowDrawSymbols(crowG, eStart ? pts[0] : pts[pts.length-1], eStart ? pts[1] : pts[pts.length-2], edge);
+    } else {
       var bg = svgEl("rect", { class:"card-pill-bg", x:px-tw/2, y:py-9, width:tw, height:18, rx:4 });
       var txt = svgEl("text", { class:"card-pill-text", x:px, y:py+1 });
       txt.textContent = label;
@@ -4027,7 +4144,7 @@ function renderEdge(edge, dimsById){
     }
   }
 
-  edgeDom[edge.id] = { line:line, hit:hit, bg:bgEl, txt:txtEl, rtxt:rtxtEl, bgChild:bgChildEl, txtChild:txtChildEl, bgParent:bgParentEl, txtParent:txtParentEl };
+  edgeDom[edge.id] = { crow:crowG, line:line, hit:hit, bg:bgEl, txt:txtEl, rtxt:rtxtEl, bgChild:bgChildEl, txtChild:txtChildEl, bgParent:bgParentEl, txtParent:txtParentEl };
   edgesGroup.appendChild(g);
 }
 
@@ -4052,6 +4169,10 @@ function updateConnectedEdgeDom(nodeId){
       var label = "(" + (edge.min || "0") + "," + (edge.max || "N") + ")";
       var tw = Math.max(30, measureTextWidth(label) + 10);
       var spots = participationLabelSpots(pts, participationEntityNode(edge, a, b) === a, a, b, geo, tw);
+      if (refs.crow && pts.length >= 2){
+        var eSt = participationEntityNode(edge, a, b) === a;
+        crowDrawSymbols(refs.crow, eSt ? pts[0] : pts[pts.length-1], eSt ? pts[1] : pts[pts.length-2], edge);
+      }
       if (refs.bg && refs.txt){
         refs.bg.setAttribute("x", spots.pill.x - tw/2); refs.bg.setAttribute("y", spots.pill.y - 9); refs.bg.setAttribute("width", tw);
         refs.txt.setAttribute("x", spots.pill.x); refs.txt.setAttribute("y", spots.pill.y + 1);
@@ -4105,7 +4226,9 @@ function renderNode(node, dims){
   var isConnectPending = connectFrom === node.id;
   var cx = centerX(node, dims);
 
-  if (node.type === "entity"){
+  if (dims.crow){
+    renderCrowBox(g, node, dims);
+  } else if (node.type === "entity"){
     g.appendChild(svgEl("rect", withObjFill({ class:"shape-entity", x:node.x-dims.w/2, y:node.y-dims.h/2, width:dims.w, height:dims.h, rx:5 }, node)));
     if (node.weak){
       var inset = 5;
@@ -4230,7 +4353,7 @@ function renderNode(node, dims){
     }
   }
 
-  if (node.type !== "generalization" && node.type !== "note" && node.type !== "table"){
+  if (!dims.crow && node.type !== "generalization" && node.type !== "note" && node.type !== "table"){
     var labelCls = "node-label" + (node.isKey && !cannotBeKey(node) ? " key" : "") + (node.type === "relationship" ? " relationship-label" : node.type === "entity" ? " entity-label" : node.type === "attribute" ? " attribute-label" : "") + (isBareAttr(node) ? " left-align" : "");
     // Atributo simples: texto começa em node.x (alinhado à esquerda). Os demais tipos
     // continuam com o texto centralizado em node.x, como sempre.
@@ -7080,6 +7203,14 @@ document.getElementById("btnAddFkColumn").addEventListener("click", function(){
 var chkAngle45 = document.getElementById("chkAngle45");
 var chkAngle15 = document.getElementById("chkAngle15");
 chkAngle45.checked = angle45;
+var notationSelectEl = document.getElementById("notationSelect");
+notationSelectEl.value = notation;
+notationSelectEl.addEventListener("change", function(){
+  notation = notationSelectEl.value === "crow" ? "crow" : "chen";
+  savePrefs();
+  render();
+  showToast(notation === "crow" ? "Notação Crow's Foot: atributos dentro das caixas e cardinalidade em pé de galinha." : "Notação de Peter Chen.");
+});
 var dbmsSelectEl = document.getElementById("dbmsSelect");
 dbmsSelectEl.value = dbms;
 dbmsSelectEl.addEventListener("change", function(){
@@ -11413,6 +11544,7 @@ isDarkTheme = computeInitialDarkTheme();
 applyTheme();
 loadPrefs();
 document.getElementById("dbmsSelect").value = dbms;
+document.getElementById("notationSelect").value = notation;
 // As caixas 15º/45º são criadas com o padrão antes de loadPrefs(): sincroniza com o que foi carregado.
 chkAngle45.checked = angle45;
 chkAngle15.checked = angle15;
