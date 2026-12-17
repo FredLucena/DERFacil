@@ -388,7 +388,7 @@
      do texto principal, já que o 600 em cinza claro de antes quase não se distinguia. */
   .dbms-select{ width:100%; box-sizing:border-box; padding:5px 6px; font:inherit; font-size:13px; border:1px solid var(--border-soft); border-radius:6px; background:var(--surface); color:var(--ink); cursor:pointer; }
   .tgroup.dbms-group{ padding-bottom:4px; margin-bottom:0; }
-  .tgroup.dbms-group + .tgroup.dbms-group{ margin-top:0; margin-bottom:2px; }   /* Notação mais perto do SGBDR */   /* sem linha de separação (pedido do usuário) */
+  .tgroup.dbms-group + .tgroup.dbms-group{ margin-top:0; margin-bottom:10px; }   /* Notação mais perto do SGBDR */   /* sem linha de separação (pedido do usuário) */
   .tgroup-label{
     font-size:10.5px; font-weight:800; letter-spacing:.08em; text-transform:uppercase;
     color:var(--ink); padding:0 2px;
@@ -400,6 +400,7 @@
   .tgroup.about-help-row .tbtn{ flex:1 1 auto; width:auto; gap:4px; padding:7px 4px; font-size:12.5px; white-space:nowrap; }
   .tgroup.about-help-row .tbtn svg{ width:17px; height:17px; }
   .tgroup{ display:flex; flex-direction:column; gap:5px; }
+  #toolbarCommon{ display:flex; flex-direction:column; gap:6px; margin-bottom:6px; }
   #toolbarConceptual, #toolbarLogical{ display:flex; flex-direction:column; gap:6px; }
   .tbtn{
     display:flex; align-items:center; gap:9px; text-align:left;
@@ -1132,6 +1133,7 @@
 <header>
   <div class="brand">
     <span class="mark" id="brandMark" title="Sobre o DER Fácil">DER Fácil</span>
+    <span class="tag brand-version" id="brandVersion">versão 3.0</span>
     <!-- Pedido do usuário: o seletor de modelo (antes um <select> simples) precisa mostrar uma
          divisória e itens extras ("Gerar Modelo X") que variam conforme a tela atual -- algo que
          um <select> nativo não representa bem entre navegadores. Segue o mesmo padrão do menu
@@ -1212,7 +1214,7 @@
 <main>
   <aside class="toolbar" id="toolbarWrap">
    <div class="toolbar-inner" id="toolbarInner">
-    <div id="toolbarConceptual">
+    <div id="toolbarCommon">
     <div class="tgroup dbms-group">
       <div class="tgroup-label">SGBDR</div>
       <select id="dbmsSelect" class="dbms-select" title="Sistema gerenciador de banco de dados relacional (SGBDR) de destino">
@@ -1229,6 +1231,8 @@
         <option value="crow">Crow's Foot</option>
       </select>
     </div>
+    </div>
+    <div id="toolbarConceptual">
     <div class="tgroup">
       <div class="tgroup-label">Entidades</div>
       <button class="tbtn" data-add="entity" data-weak="0">
@@ -2925,10 +2929,83 @@ function centerX(node, dims){ return isBareAttr(node) ? node.x + dims.w/2 : node
    ocultos, mas continuam no modelo); a cardinalidade vira os símbolos (barra, círculo, pé de galinha). */
 var CROW_HEAD_H = 28, CROW_ROW_H = 17, CROW_PAD_X = 12;
 function crowOn(){ return notation === "crow" && mode === "conceptual"; }
-function crowBoxOn(node){ return crowOn() && (node.type === "entity" || node.type === "relationship"); }
+function crowBoxOn(node){ return crowOn() && (node.type === "entity" || node.type === "relationship") && !crowLineRel(node); }
+/* Relacionamento binário simples (2 ligações de participação, entidades distintas, sem atributos próprios, não
+   associativo) é representado só pela LINHA entre as duas entidades, com o nome logo acima. Os demais casos
+   (autorrelacionamento, ternário, com atributos, associativo) continuam como caixa para não perder informação. */
+function crowEdgeMany(e){ var mx = String(e.max == null || e.max === "" ? "N" : e.max).trim().toUpperCase(); return mx === "N" || mx === "M" || mx === "*" || mx === "∞" || Number(mx) > 1; }
+/* Relacionamento N:N binário: em Crow's Foot é desenhado como ENTIDADE ASSOCIATIVA (caixa), com 1:N para cada entidade. Só visual: o modelo não muda. */
+/* Também vira entidade o binário COM atributos próprios (os atributos precisam de uma caixa), mesmo que seja 1:N. */
+function crowNN(node){ var i = crowBinary(node); return i && ((crowEdgeMany(i.ea) && crowEdgeMany(i.eb)) || crowRows(node).length) ? i : null; }
+function crowLineRel(node){
+  var i = crowBinary(node);
+  if (!i || crowNN(node)) return null;
+  return i;
+}
+function crowBinary(node){
+  if (!crowOn() || node.type !== "relationship" || node.associative) return null;
+  var es = state.edges.filter(function(e){
+    if (e.from !== node.id && e.to !== node.id) return false;
+    var o = getNode(e.from === node.id ? e.to : e.from);
+    return !(o && o.type === "attribute");     // ligações aos atributos próprios não contam como participação
+  });
+  if (es.length !== 2) return null;
+  if (es.some(function(e){ return e.kind !== "participation"; })) return null;
+  var oa = es[0].from === node.id ? es[0].to : es[0].from, ob = es[1].from === node.id ? es[1].to : es[1].from;
+  if (oa === ob || oa === node.id || ob === node.id) return null;
+  var na = getNode(oa), nb = getNode(ob);
+  if (!na || !nb || (na.type !== "entity" && !(na.type === "relationship" && na.associative))) return null;
+  if (nb.type !== "entity" && !(nb.type === "relationship" && nb.associative)) return null;
+  return { ea: es[0], eb: es[1], a: na, b: nb };
+}
+function crowDrawLine(rel){
+  var info = crowLineRel(rel);
+  var old = nodeDom[rel.id];
+  if (old && old.parentNode) old.parentNode.removeChild(old);
+  if (!info) return;
+  var da = info.a._dims || computeDims(info.a), db = info.b._dims || computeDims(info.b);
+  var pa = boundaryPoint(info.a, da, info.b.x, info.b.y), pb = boundaryPoint(info.b, db, info.a.x, info.a.y);
+  var g = svgEl("g", { class:"node-g crow-line-g" });
+  var pts = pa.x + "," + pa.y + " " + pb.x + "," + pb.y;
+  g.appendChild(svgEl("polyline", { class:"edge-line", points:pts, fill:"none" }));
+  g.appendChild(svgEl("polyline", { points:pts, fill:"none", stroke:"transparent", "stroke-width":14, style:"pointer-events:stroke" }));
+  var cg = svgEl("g", {});
+  g.appendChild(cg);
+  function edgeTo(n){ var o = info.ea.from === rel.id ? info.ea.to : info.ea.from; return o === n.id ? info.ea : info.eb; }
+  crowDrawSymbols(cg, pa, pb, edgeTo(info.a));
+  var cg2 = svgEl("g", {});
+  g.appendChild(cg2);
+  crowDrawSymbols(cg2, pb, pa, edgeTo(info.b));
+  var mx = (pa.x + pb.x)/2, my = (pa.y + pb.y)/2;
+  var Lx = pb.x - pa.x, Ly = pb.y - pa.y, LL = Math.hypot(Lx, Ly) || 1;
+  var nx = Ly / LL, ny = -Lx / LL;                      // normal da linha
+  if (ny > 0.001 || (Math.abs(ny) <= 0.001 && nx > 0)){ nx = -nx; ny = -ny; }   // sempre "para cima" (ou para a esquerda se vertical)
+  var tw2 = measureTextWidth(rel.name || "", rel);
+  var off = 10 + Math.abs(nx) * (tw2 / 2) + Math.abs(ny) * 6;
+  var tx = mx + nx * off, ty = my + ny * off + 4;
+  var t = svgEl("text", withObjText({ class:"node-label relationship-label crow-line-label", x:tx, y:ty, style:"text-anchor:middle;paint-order:stroke;stroke:var(--bg, #e6e2d8);stroke-width:4px;stroke-linejoin:round" }, rel));
+  t.textContent = rel.name || "";
+  g.appendChild(t);
+  g.insertBefore(svgEl("rect", { x:tx - tw2/2 - 6, y:ty - 14, width:tw2 + 12, height:20, fill:"transparent", style:"pointer-events:all" }), t);
+  if (selectedNodeIds.has(rel.id)){
+    g.insertBefore(svgEl("rect", { class:"sel-ring", x:tx - tw2/2 - 7, y:ty - 15, width:tw2 + 14, height:22, rx:6 }), t);
+  }
+  attachNodeHandlers(g, rel);
+  nodeDom[rel.id] = g;
+  nodesGroup.appendChild(g);
+}
+function crowRedrawLinesFor(nodeId){
+  if (!crowOn()) return;
+  state.nodes.forEach(function(n){
+    if (n.type !== "relationship") return;
+    var info = crowLineRel(n);
+    if (info && (info.a.id === nodeId || info.b.id === nodeId)) crowDrawLine(n);
+  });
+}
 function crowHiddenIds(){
   var ids = {};
   if (!crowOn()) return ids;
+  state.nodes.forEach(function(n){ if (n.type === "relationship" && crowLineRel(n)) ids[n.id] = true; });
   state.nodes.forEach(function(n){
     if (n.type !== "entity" && n.type !== "relationship") return;
     collectAttributeDescendants(n.id).forEach(function(a){ ids[a.id] = true; });
@@ -2958,7 +3035,7 @@ function crowRows(node){
       if (seen[a.id]) return;
       seen[a.id] = true;
       var key = !!(a.isKey && !cannotBeKey(a));
-      rows.push({ text: (key ? "PK  " : "") + (depth ? "· " : "") + (a.name || ""), key: key, depth: depth });
+      rows.push({ text: (depth ? "· " : "") + (a.name || ""), key: key, depth: depth });
       walk(a.id, depth + 1);
     });
   }
@@ -2977,7 +3054,34 @@ function crowDims(node){
   if (!rows.length) h = Math.max(h, node.type === "entity" ? 44 : 40);
   return { w:w, h:h, crow:true, rows:rows, headH:head, title:title };
 }
-function crowDrawSymbols(cg, p0, p1, edge){
+/* Símbolos de uma ligação de participação (entidade <-> relacionamento) nas duas variantes de Crow's Foot. */
+function crowEdgeSymbols(cg, edge, a, b, pts){
+  while (cg.firstChild) cg.removeChild(cg.firstChild);
+  if (pts.length < 2) return;
+  var eStart = participationEntityNode(edge, a, b) === a;
+  var relN = eStart ? b : a;
+  var pe0 = eStart ? pts[0] : pts[pts.length-1], pe1 = eStart ? pts[1] : pts[pts.length-2];
+  var pr0 = eStart ? pts[pts.length-1] : pts[0], pr1 = eStart ? pts[pts.length-2] : pts[1];
+  if (relN.type === "relationship" && (relN.associative || crowNN(relN))){
+    // Ao resolver o N:N, o mínimo central de cada ligação vem da participação da OUTRA entidade (leitura "olhando para o outro lado").
+    var others = state.edges.filter(function(e){ return e !== edge && e.kind === "participation" && (e.from === relN.id || e.to === relN.id); });
+    var mEdge = others.length === 1 ? others[0] : edge;
+    var zero = String(mEdge.min == null || mEdge.min === "" ? "0" : mEdge.min).trim() === "0";
+    crowDrawSymbols(cg, pe0, pe1, edge, { many:false, zero:false });      // lado da entidade: exatamente um
+    var g2 = svgEl("g", {}); cg.appendChild(g2);
+    crowDrawSymbols(g2, pr0, pr1, edge, { many:crowEdgeMany(mEdge), zero:zero });        // lado da associativa: muitos (0 ou 1..)
+  } else {
+    crowDrawSymbols(cg, pe0, pe1, edge);
+  }
+}
+/* Modelo lógico em Crow's Foot: cada ponta da FK mostra o símbolo da sua cardinalidade (cardChild na tabela com a FK, cardParent na tabela referenciada). */
+function crowFkSymbols(cg, edge, pts){
+  while (cg.firstChild) cg.removeChild(cg.firstChild);
+  if (pts.length < 2) return;
+  if (edge.cardChild){ var g1 = svgEl("g", {}); cg.appendChild(g1); crowDrawSymbols(g1, pts[0], pts[1], edge.cardChild); }
+  if (edge.cardParent){ var g2 = svgEl("g", {}); cg.appendChild(g2); crowDrawSymbols(g2, pts[pts.length-1], pts[pts.length-2], edge.cardParent); }
+}
+function crowDrawSymbols(cg, p0, p1, edge, ov){
   while (cg.firstChild) cg.removeChild(cg.firstChild);
   var dx = p1.x - p0.x, dy = p1.y - p0.y, L = Math.hypot(dx, dy);
   if (!L) return;
@@ -2987,6 +3091,7 @@ function crowDrawSymbols(cg, p0, p1, edge){
   var mx = String(edge.max == null || edge.max === "" ? "N" : edge.max).trim().toUpperCase();
   var many = mx === "N" || mx === "M" || mx === "*" || mx === "∞" || Number(mx) > 1;
   var zero = String(edge.min == null || edge.min === "" ? "0" : edge.min).trim() === "0";
+  if (ov){ many = ov.many; zero = ov.zero; }
   var ext;
   if (many){ seg(pt(12, 0), pt(0, 7)); seg(pt(12, 0), pt(0, -7)); seg(pt(12, 0), pt(0, 0)); ext = 12; }
   else { seg(pt(8, 7), pt(8, -7)); ext = 8; }
@@ -2996,12 +3101,13 @@ function crowDrawSymbols(cg, p0, p1, edge){
 function renderCrowBox(g, node, dims){
   var left = node.x - dims.w/2, top = node.y - dims.h/2;
   var isRel = node.type === "relationship";
-  var cls = isRel && !node.associative ? "shape-relationship" : "shape-entity";
-  g.appendChild(svgEl("rect", withObjFill({ class:cls, x:left, y:top, width:dims.w, height:dims.h, rx:isRel && !node.associative ? 14 : 5 }, node)));
+  var asEnt = !isRel || node.associative || !!crowNN(node);
+  var cls = asEnt ? "shape-entity" : "shape-relationship";
+  g.appendChild(svgEl("rect", withObjFill({ class:cls, x:left, y:top, width:dims.w, height:dims.h, rx:asEnt ? 5 : 14 }, node)));
   if (node.weak || node.identifying){
     g.appendChild(svgEl("rect", { class:"shape-entity-inner", x:left+4, y:top+4, width:dims.w-8, height:dims.h-8, rx:3 }));
   }
-  var lc = isRel && !node.associative ? "relationship-label" : "entity-label";
+  var lc = asEnt ? "entity-label" : "relationship-label";
   var t = svgEl("text", withObjText({ class:"node-label " + lc, x:node.x, y:top + (dims.rows.length ? dims.headH/2 : dims.h/2) + 1 }, node));
   t.textContent = dims.title;
   g.appendChild(t);
@@ -3728,7 +3834,7 @@ function redrawStage(){
 
   var crowHidden = crowHiddenIds();
   state.edges.forEach(function(edge){ if (crowHidden[edge.from] || crowHidden[edge.to]) return; renderEdge(edge, dimsById); });
-  state.nodes.forEach(function(node){ if (crowHidden[node.id]) return; renderNode(node, dimsById[node.id]); });
+  state.nodes.forEach(function(node){ if (crowHidden[node.id] && !(node.type === "relationship" && crowLineRel(node))) return; if (crowHidden[node.id]) { crowDrawLine(node); return; } renderNode(node, dimsById[node.id]); });
 
   stageEl.classList.toggle("mode-connect", connectMode);
   stageEl.classList.toggle("mode-place", !!pendingAdd);
@@ -4093,7 +4199,7 @@ function renderEdge(edge, dimsById){
       crowG = svgEl("g", {});
       g.appendChild(crowG);
       var eStart = participationEntityNode(edge, a, b) === a;
-      if (pts.length >= 2) crowDrawSymbols(crowG, eStart ? pts[0] : pts[pts.length-1], eStart ? pts[1] : pts[pts.length-2], edge);
+      crowEdgeSymbols(crowG, edge, a, b, pts);
     } else {
       var bg = svgEl("rect", { class:"card-pill-bg", x:px-tw/2, y:py-9, width:tw, height:18, rx:4 });
       var txt = svgEl("text", { class:"card-pill-text", x:px, y:py+1 });
@@ -4118,7 +4224,12 @@ function renderEdge(edge, dimsById){
     // das colunas FK nas linhas), apenas, quando a conversão trouxe a cardinalidade do
     // relacionamento original (ver convertConceptualToLogical), uma pílula (min,max) em cada
     // ponta — a mesma que aparecia junto de cada entidade no diagrama conceitual.
-    if (edge.cardChild){
+    if (notation === "crow"){
+      crowG = svgEl("g", {});
+      g.appendChild(crowG);
+      crowFkSymbols(crowG, edge, pts);
+    }
+    if (notation !== "crow" && edge.cardChild){
       var cLabel = "(" + (edge.cardChild.min || "0") + "," + (edge.cardChild.max || "N") + ")";
       var ctw = Math.max(30, measureTextWidth(cLabel) + 10);
       var cp = pts.length >= 2 ? pillNearEnd(pts[0], pts[1], ctw) : pointAlongPolyline(pts, 0.25);
@@ -4130,7 +4241,7 @@ function renderEdge(edge, dimsById){
       ctxt.style.pointerEvents = "none";
       bgChildEl = cbg; txtChildEl = ctxt;
     }
-    if (edge.cardParent){
+    if (notation !== "crow" && edge.cardParent){
       var pLabel = "(" + (edge.cardParent.min || "0") + "," + (edge.cardParent.max || "N") + ")";
       var ptw = Math.max(30, measureTextWidth(pLabel) + 10);
       var pp = pts.length >= 2 ? pillNearEnd(pts[pts.length - 1], pts[pts.length - 2], ptw) : pointAlongPolyline(pts, 0.75);
@@ -4153,6 +4264,7 @@ function renderEdge(edge, dimsById){
    mesma computeEdgeGeometry de renderEdge, então o ajuste de "lineAxis" dos atributos e os
    caminhos em "L" do autorrelacionamento acompanham o arraste, sem "pular" ao soltar. */
 function updateConnectedEdgeDom(nodeId){
+  crowRedrawLinesFor(nodeId);
   state.edges.forEach(function(edge){
     if (edge.from !== nodeId && edge.to !== nodeId) return;
     var refs = edgeDom[edge.id];
@@ -4171,7 +4283,7 @@ function updateConnectedEdgeDom(nodeId){
       var spots = participationLabelSpots(pts, participationEntityNode(edge, a, b) === a, a, b, geo, tw);
       if (refs.crow && pts.length >= 2){
         var eSt = participationEntityNode(edge, a, b) === a;
-        crowDrawSymbols(refs.crow, eSt ? pts[0] : pts[pts.length-1], eSt ? pts[1] : pts[pts.length-2], edge);
+        crowEdgeSymbols(refs.crow, edge, a, b, pts);
       }
       if (refs.bg && refs.txt){
         refs.bg.setAttribute("x", spots.pill.x - tw/2); refs.bg.setAttribute("y", spots.pill.y - 9); refs.bg.setAttribute("width", tw);
@@ -4183,6 +4295,7 @@ function updateConnectedEdgeDom(nodeId){
       }
     }
     if (edge.kind === "fk"){
+      if (refs.crow) crowFkSymbols(refs.crow, edge, pts);
       if (refs.bgChild && refs.txtChild && edge.cardChild){
         var cLabel = "(" + (edge.cardChild.min || "0") + "," + (edge.cardChild.max || "N") + ")";
         var ctw = Math.max(30, measureTextWidth(cLabel) + 10);
@@ -11300,7 +11413,7 @@ document.addEventListener("keydown", function(e){
 window.addEventListener("help", function(e){ e.preventDefault(); }); // navegadores antigos (IE/Edge legado) abrem a própria ajuda com F1
 
 /* ---------- sobre / marca ---------- */
-var APP_VERSION = "2.0";
+var APP_VERSION = "3.0";
 // Tela "Sobre": acessível tanto pelo nome da marca no cabeçalho quanto pelo botão "Sobre" no
 // rodapé da barra de ferramentas (ver btnAbout mais abaixo) — as duas chamam esta mesma função,
 // para o conteúdo nunca ficar divergente entre os dois pontos de entrada.
