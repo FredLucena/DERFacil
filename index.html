@@ -5483,7 +5483,8 @@ function crossExtent(node, vertical){
   if (vertical){ var h = horizontalExtentWithAttributes(node); return { before: h.left, after: h.right }; }
   var v = verticalExtentWithAttributes(node); return { before: v.before, after: v.after };
 }
-function layoutWholeModel(vertical){
+function layoutWholeModel(vertical){ return withChenMetrics(function(){ return layoutWholeModelImpl(vertical); }); }
+function layoutWholeModelImpl(vertical){
   var allConnectors = state.nodes.filter(function(n){ return n.type === "relationship" || n.type === "generalization"; });
   var membersOf = {};
   allConnectors.forEach(function(c){ membersOf[c.id] = connectorMembers(c); });
@@ -5533,7 +5534,7 @@ function layoutWholeModel(vertical){
 // estavam na horizontal continuam na horizontal (mesma altura), as que estavam na vertical continuam
 // na vertical (mesma coluna) -- e com a distância mínima (uniforme em cada direção) entre as formas, para
 // as cardinalidades continuarem visíveis. Sem seleção, vale para todos os objetos do modelo.
-var LAYOUT_L_GAP_H = 52, LAYOUT_L_GAP_V = 40;   // Ctrl+L: distância mínima entre formas ligadas (horizontal cabe a pílula de cardinalidade)
+var LAYOUT_L_GAP_H = 66, LAYOUT_L_GAP_V = 52;   // Ctrl+L: distância mínima entre formas ligadas (horizontal cabe a pílula de cardinalidade)
 function attrReach(node, side, otherHalfH){
   var best = 0, d0 = computeDims(node);
   [node].concat(collectAttributeDescendants(node.id)).forEach(function(n){
@@ -5592,7 +5593,15 @@ function alignDraggedToNeighbors(node, startPos, svgDx, svgDy, groupIdSet){
   }
   return { dx: svgDx, dy: svgDy, guides: guides };
 }
-function layoutKeepingDirections(){
+/* Os alinhamentos automáticos medem tudo como no Peter Chen (dimensões e atributos), para que as DISTÂNCIAS entre os objetos
+   sejam as mesmas qualquer que seja a notação escolhida. */
+function withChenMetrics(fn){
+  var saved = notation;
+  notation = "chen";
+  try { return fn(); } finally { notation = saved; if (saved !== "chen") render(); }
+}
+function layoutKeepingDirections(){ return withChenMetrics(layoutKeepingDirectionsImpl); }
+function layoutKeepingDirectionsImpl(){
   var selected = Array.from(selectedNodeIds).map(getNode).filter(Boolean);
   var S = (selected.length ? selected : state.nodes).filter(function(n){
     return n.type === "entity" || n.type === "relationship" || n.type === "generalization" || n.type === "table";
@@ -5647,7 +5656,8 @@ function layoutKeepingDirections(){
   var vSign = function(a, b){ var gsn = genSign(a, b); return gsn !== null ? gsn : (orig[b].y >= orig[a].y ? 1 : -1); };
   // distância uniforme por direção: a maior folga exigida pelos atributos de cada par vale para todos
   // Base menor que a do Ctrl+AH/AV (CHAIN_GAP): só o necessário para a pílula de cardinalidade caber.
-  var BASE = { h: LAYOUT_L_GAP_H, v: LAYOUT_L_GAP_V }; // Ctrl+L: mais compacto que o Ctrl+AH/AV (pedido: "mais próximos")
+  var logicalWide = mode === "logical";   // modelo lógico: tabelas mais afastadas, igual em qualquer notação
+  var BASE = { h: logicalWide ? 90 : LAYOUT_L_GAP_H, v: logicalWide ? 66 : LAYOUT_L_GAP_V }; // Ctrl+L: mais compacto que o Ctrl+AH/AV (pedido: "mais próximos")
   var D = { h: BASE.h, v: BASE.v }, needOf = {};
   links.forEach(function(e){
     var a = e.from, b = e.to, horiz = isH(a, b);
@@ -5668,7 +5678,7 @@ function layoutKeepingDirections(){
     var need = Math.max(horiz ? BASE.h : BASE.v, attrExtra + 20);
     // Ligação de chave estrangeira tem uma pílula de cardinalidade em CADA ponta (a 25% e a 75% da linha):
     // na horizontal o vão precisa ser largo o bastante para as duas pílulas não se tocarem.
-    if (e.kind === "fk") need = Math.max(need, horiz ? 98 : 64);
+    if (e.kind === "fk") need = Math.max(need, logicalWide ? (horiz ? 118 : 82) : (horiz ? 98 : 64));
     // Pedido do usuário: entidades e relacionamentos muito afastados -- cada ligação usa a SUA folga (não mais a maior de todas).
     needOf[a + "|" + b] = need; needOf[b + "|" + a] = need;
   });
